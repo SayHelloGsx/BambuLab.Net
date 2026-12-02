@@ -1,26 +1,30 @@
 ﻿@page
-@using Localization.Resources.AbpUi
 @using Microsoft.Extensions.Localization
-@using Gsx.BambuLabPrinter.Pages
+@using Gsx.BambuLabPrinter.Localization
 @using Volo.Abp.Users
-@model IndexModel
-@inject IStringLocalizer<AbpUiResource> Localizer
+@model Gsx.BambuLabPrinter.Pages.IndexModel
 @inject ICurrentUser CurrentUser
+@inject IStringLocalizer<BambuLabPrinterResource> L
+@section styles {
+    <abp-style src="/css/bambulab-console.css" />
+}
 
-<abp-card>
-    <abp-card-header>Welcome</abp-card-header>
-    <abp-card-body>
+<div class="bbl-workspace py-4">
+    <div class="bbl-panel">
+        <h1 class="bbl-page-title mb-2">@L["Home:Title"]</h1>
+        <p class="bbl-page-subtitle mb-4">@L["Home:Subtitle"]</p>
+
         @if (!CurrentUser.IsAuthenticated)
         {
-            <a href="~/Account/Login">@Localizer["Login"]</a>
+            <a class="btn bbl-btn-primary" href="~/Account/Login">@L["Home:SignInToConsole"]</a>
         }
         else
         {
-            <span>Welcome: @CurrentUser.UserName</span>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn bbl-btn-primary" href="/BambuLabPrinter/Devices">@L["Home:OpenDevices"]</a>
+                <a class="btn btn-outline-secondary" href="/BambuLabPrinter/Accounts">@L["Home:ManageAccounts"]</a>
+                <a class="btn btn-outline-secondary" href="/swagger">@L["Home:OpenSwagger"]</a>
+            </div>
         }
-        <hr />
-        <p class="text-end"><a href="https://abp.io?ref=tmpl" target="_blank">abp.io</a></p>
-    </abp-card-body>
-</abp-card>
-
-
+    </div>
+</div>

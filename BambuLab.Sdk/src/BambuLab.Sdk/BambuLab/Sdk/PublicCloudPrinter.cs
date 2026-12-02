@@ -1,15 +1,17 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using BambuLab.Sdk.Http;
 
 namespace BambuLab.Sdk;
 
-public abstract class PublicCloudPrinter : Printer
+public class PublicCloudPrinter : Printer
 {
-    protected static string Host = "us.mqtt.bambulab.com";
-
-    public PublicCloudPrinter(string accessCode, string serial, string userName)
-        : base(Host, accessCode, serial, userName)
+    public PublicCloudPrinter(
+        string accessToken,
+        string serial,
+        string mqttUserName,
+        string? lanIpAddress = null,
+        string? lanAccessCode = null,
+        PrinterModel? model = null)
+        : base(BambuPrinterOptions.ForCloud(BambuCloudRegion.Global, mqttUserName, accessToken, serial, lanIpAddress, lanAccessCode, model))
     {
     }
 }

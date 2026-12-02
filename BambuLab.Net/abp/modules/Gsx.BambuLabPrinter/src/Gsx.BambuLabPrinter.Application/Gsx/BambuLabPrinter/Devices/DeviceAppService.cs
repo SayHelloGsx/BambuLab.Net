@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using BambuLab.Sdk.Http;
+using Gsx.BambuLabPrinter.Accounts;
+using Gsx.BambuLabPrinter.Permissions;
+using Gsx.BambuLabPrinter.Runtime;
+using Gsx.BambuLabPrinter.Security;
+using Gsx.BambuLabPrinter.Users;
+using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
+using Volo.Abp.Application.Dtos;
+
+namespace Gsx.BambuLabPrinter.Devices;
+
+[Authorize(BambuLabPrinterPermissions.Devices.Default)]
+[RemoteService(false)]
+public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
+{
+    protected IDeviceRepository DeviceRepository { get; }
+    protected IBambuLabAccountRepository AccountRepository { get; }
+    protected DeviceManager DeviceManager { get; }
+    protected IBambuLabPrinterUserLookupService UserLookupService { get; }
+    protected IBambuCredentialProtector CredentialProtector { get; }
+    protected BambuResourceAccessChecker AccessChecker { get; }
+    protected IBambuCloudClientFactory CloudClientFactory { get; }
+    protected IPrinterSessionManager SessionManager { get; }
+
+    public DeviceAppService(
+        IDeviceRepository deviceRepository,
+        IBambuLabAccountRepository accountRepository,
+        DeviceManager deviceManager,
+        IBambuLabPrinterUserLookupService userLookupService,
+        IBambuCredentialProtector credentialProtector,
+        BambuResourceAccessChecker accessChecker,
+        IBambuCloudClientFactory cloudClientFactory,
+        IPrinterSessionManager sessionManager)
+    {
+        DeviceRepository = deviceRepository;
+        AccountRepository = accountRepository;
+        DeviceManager = deviceManager;
+        UserLookupService = userLookupService;
+        CredentialProtector = credentialProtector;
+        AccessChecker = accessChecker;
+        CloudClientFactory = cloudClientFactory;
+        SessionManager = sessionManager;
+    }
+
+    public virtual async Task<DeviceDto> GetAsync(Guid id)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        var dto = ObjectMapper.Map<Device, DeviceDto>(device);
+        await EnrichDeviceDtosAsync(new[] { (device, dto) }, ct);
+        return dto;
+    }
+
+    public virtual async Task<PagedResultDto<DeviceDto>> GetListAsync(DeviceGetListInput input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var effectiveOwnerId = await AccessChecker.ResolveEffectiveDeviceOwnerFilterAsync(input.OwnerId);
+
+        var totalCount = await DeviceRepository.GetCountAsync(
+            effectiveOwnerId,
+            input.AccountId,
+            input.ConnectionMode,
+            input.Filter,
+            ct);
+
+        var devices = await DeviceRepository.GetListAsync(
+            effectiveOwnerId,
+            input.AccountId,
+            input.ConnectionMode,
+            input.Filter,
+            input.Sorting,
+            input.MaxResultCount,
+            input.SkipCount,
+            ct);
+
+        var dtos = ObjectMapper.Map<List<Device>, List<DeviceDto>>(devices);
+        await EnrichDeviceDtosAsync(devices.Zip(dtos, (d, dto) => (d, dto)).ToList(), ct);
+
+        return new PagedResultDto<DeviceDto>(totalCount, dtos);
+    }
+
+    public virtual async Task<List<DeviceFromCloudDto>> GetCloudDevicesAsync(Guid accountId)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var account = await AccountRepository.GetAsync(accountId, cancellationToken: ct);
+        await AccessChecker.EnsureAccountAccessAsync(account);
+
+        using var cloud = await CreateAuthenticatedCloudClientAsync(account, ct);
+        var boundDevices = await cloud.GetBoundDevicesAsync(ct);
+
+        var existingDevices = await DeviceRepository.GetListAsync(accountId: account.Id, cancellationToken: ct);
+        var importedSerials = existingDevices.Select(d => d.Serial).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return boundDevices.Select(d => new DeviceFromCloudDto
+        {
+            Serial = d.DevId,
+            Name = d.Name,
+            ModelName = d.DevModelName,
+            ProductName = d.DevProductName,
+            Online = d.Online,
+            PrintStatus = d.PrintStatus,
+            AlreadyImported = importedSerials.Contains(d.DevId)
+        }).ToList();
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Create)]
+    public virtual async Task<List<DeviceDto>> ImportFromCloudAsync(ImportCloudDevicesDto input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var account = await AccountRepository.GetAsync(input.AccountId, cancellationToken: ct);
+        await AccessChecker.EnsureAccountAccessAsync(account);
+
+        using var cloud = await CreateAuthenticatedCloudClientAsync(account, ct);
+        var boundBySerial = (await cloud.GetBoundDevicesAsync(ct))
+            .ToDictionary(d => d.DevId, StringComparer.OrdinalIgnoreCase);
+
+        var created = new List<Device>();
+        foreach (var item in input.Items)
+        {
+            if (!boundBySerial.TryGetValue(item.Serial.Trim(), out var cloudDevice))
+            {
+                throw new BusinessException(BambuLabPrinterErrorCodes.Devices.NotFoundFromCloud)
+                    .WithData("Serial", item.Serial);
+            }
+
+            var encryptedCode = CredentialProtector.Encrypt(cloudDevice.DevAccessCode) ?? CredentialProtector.Encrypt("00000000")!;
+            var device = await DeviceManager.CreateCloudDeviceAsync(
+                account,
+                cloudDevice.DevId,
+                string.IsNullOrWhiteSpace(cloudDevice.Name) ? cloudDevice.DevId : cloudDevice.Name,
+                cloudDevice.DevModelName,
+                cloudDevice.DevProductName,
+                encryptedCode,
+                item.LanIpAddress,
+                item.AutoConnect,
+                ct);
+
+            created.Add(device);
+        }
+
+        await DeviceRepository.InsertManyAsync(created, autoSave: true, cancellationToken: ct);
+        var dtos = ObjectMapper.Map<List<Device>, List<DeviceDto>>(created);
+        await EnrichDeviceDtosAsync(created.Zip(dtos, (d, dto) => (d, dto)).ToList(), ct);
+        return dtos;
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Create)]
+    public virtual async Task<DeviceDto> CreateLanDeviceAsync(CreateLanDeviceDto input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var ownerId = AccessChecker.GetRequiredCurrentUserId();
+        await UserLookupService.FindByIdAsync(ownerId, ct);
+
+        var encryptedCode = CredentialProtector.Encrypt(input.AccessCode.Trim())!;
+        var device = await DeviceManager.CreateLanDeviceAsync(
+            ownerId,
+            input.Serial,
+            input.Name,
+            input.ModelName,
+            input.ProductName,
+            input.IpAddress,
+            encryptedCode,
+            input.AutoConnect,
+            ct);
+
+        await DeviceRepository.InsertAsync(device, autoSave: true, cancellationToken: ct);
+        var dto = ObjectMapper.Map<Device, DeviceDto>(device);
+        await EnrichDeviceDtosAsync(new[] { (device, dto) }, ct);
+        return dto;
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Update)]
+    public virtual async Task<DeviceDto> UpdateAsync(Guid id, UpdateDeviceDto input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        device.ConcurrencyStamp = input.ConcurrencyStamp;
+        device.SetName(input.Name);
+        device.SetEnabled(input.IsEnabled);
+        device.SetAutoConnect(input.AutoConnect);
+
+        await DeviceRepository.UpdateAsync(device, autoSave: true, cancellationToken: ct);
+
+        if (!device.IsEnabled)
+        {
+            await SessionManager.DisconnectDeviceAsync(device.TenantId, device.Id, ct);
+        }
+
+        var dto = ObjectMapper.Map<Device, DeviceDto>(device);
+        await EnrichDeviceDtosAsync(new[] { (device, dto) }, ct);
+        return dto;
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Update)]
+    public virtual async Task<DeviceDto> ConfigureConnectionAsync(Guid id, ConfigureDeviceConnectionDto input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        var encryptedAccessCode = !string.IsNullOrWhiteSpace(input.AccessCode)
+            ? CredentialProtector.Encrypt(input.AccessCode.Trim())
+            : device.EncryptedAccessCode;
+
+        device.ConcurrencyStamp = input.ConcurrencyStamp;
+        device.ConfigureConnection(input.ConnectionMode, input.IpAddress, encryptedAccessCode);
+
+        await DeviceRepository.UpdateAsync(device, autoSave: true, cancellationToken: ct);
+        await SessionManager.DisconnectDeviceAsync(device.TenantId, device.Id, ct);
+
+        var dto = ObjectMapper.Map<Device, DeviceDto>(device);
+        await EnrichDeviceDtosAsync(new[] { (device, dto) }, ct);
+        return dto;
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Update)]
+    public virtual async Task<DeviceDto> SyncFromCloudAsync(Guid id, ConcurrencyStampInputDto input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        if (!device.AccountId.HasValue)
+        {
+            throw new BusinessException(BambuLabPrinterErrorCodes.Devices.CloudAccountRequired);
+        }
+
+        var account = await AccountRepository.GetAsync(device.AccountId.Value, cancellationToken: ct);
+        using var cloud = await CreateAuthenticatedCloudClientAsync(account, ct);
+        var bound = await cloud.GetBoundDevicesAsync(ct);
+        var matched = bound.FirstOrDefault(x => string.Equals(x.DevId, device.Serial, StringComparison.OrdinalIgnoreCase));
+
+        if (matched == null)
+        {
+            throw new BusinessException(BambuLabPrinterErrorCodes.Devices.NotFoundFromCloud)
+                .WithData("Serial", device.Serial);
+        }
+
+        device.ConcurrencyStamp = input.ConcurrencyStamp;
+        device.UpdateCloudSyncInfo(matched.Name, matched.DevModelName, matched.DevProductName, CredentialProtector.Encrypt(matched.DevAccessCode));
+
+        await DeviceRepository.UpdateAsync(device, autoSave: true, cancellationToken: ct);
+        var dto = ObjectMapper.Map<Device, DeviceDto>(device);
+        await EnrichDeviceDtosAsync(new[] { (device, dto) }, ct);
+        return dto;
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Delete)]
+    public virtual async Task DeleteAsync(Guid id)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        await SessionManager.DisconnectDeviceAsync(device.TenantId, device.Id, ct);
+        await DeviceRepository.DeleteAsync(device, cancellationToken: ct);
+    }
+
+    private async Task<BambuLabCloudRequester> CreateAuthenticatedCloudClientAsync(BambuLabAccount account, CancellationToken cancellationToken)
+    {
+        var cloud = CloudClientFactory.Create(account.CloudType);
+        try
+        {
+            var access = CredentialProtector.Decrypt(account.EncryptedAccessToken);
+            var refresh = CredentialProtector.Decrypt(account.EncryptedRefreshToken);
+            if (!string.IsNullOrWhiteSpace(access))
+            {
+                var ok = await cloud.TryLoginAsync(new AccessTokenData
+                {
+                    AccessToken = access!,
+                    RefreshToken = refresh ?? string.Empty,
+                    MqttUserName = account.UserName,
+                    ExpiresAtUtc = account.TokenExpiresAtUtc.HasValue
+                        ? new DateTimeOffset(DateTime.SpecifyKind(account.TokenExpiresAtUtc.Value, DateTimeKind.Utc))
+                        : null
+                });
+                if (ok)
+                {
+                    return cloud;
+                }
+            }
+
+            if (account.LoginMethod == BambuAccountLoginMethod.Password)
+            {
+                var plainPw = CredentialProtector.Decrypt(account.EncryptedPassword);
+                if (!string.IsNullOrWhiteSpace(plainPw))
+                {
+                    var reLogin = await cloud.LoginWithPasswordAsync(account.Account, plainPw!, autoRequestEmailCodeWhenRequired: false, cancellationToken);
+                    if (reLogin.IsSuccess && reLogin.TokenData != null)
+                    {
+                        account.UpdateCloudSession(
+                            account.LoginMethod,
+                            CredentialProtector.Encrypt(reLogin.TokenData.AccessToken)!,
+                            CredentialProtector.Encrypt(reLogin.TokenData.RefreshToken),
+                            reLogin.TokenData.GetExpireOn().UtcDateTime,
+                            string.IsNullOrWhiteSpace(reLogin.TokenData.GetUserName()) ? account.UserName : reLogin.TokenData.GetUserName());
+                        await AccountRepository.UpdateAsync(account, autoSave: true, cancellationToken: cancellationToken);
+                        return cloud;
+                    }
+                }
+            }
+
+            throw new BusinessException(BambuLabPrinterErrorCodes.Accounts.SessionExpired);
+        }
+        catch
+        {
+            cloud.Dispose();
+            throw;
+        }
+    }
+
+    private async Task EnrichDeviceDtosAsync(IReadOnlyList<(Device Entity, DeviceDto Dto)> pairs, CancellationToken cancellationToken)
+    {
+        if (pairs.Count == 0)
+        {
+            return;
+        }
+
+        var accountIds = pairs
+            .Where(p => p.Entity.AccountId.HasValue)
+            .Select(p => p.Entity.AccountId!.Value)
+            .Distinct()
+            .ToList();
+
+        var accountMap = new Dictionary<Guid, string>();
+        if (accountIds.Count > 0)
+        {
+            var accounts = await AccountRepository.GetListAsync(p => accountIds.Contains(p.Id), cancellationToken: cancellationToken);
+            foreach (var acc in accounts)
+            {
+                accountMap[acc.Id] = acc.Account;
+            }
+        }
+
+        foreach (var (entity, dto) in pairs)
+        {
+            if (entity.AccountId.HasValue && accountMap.TryGetValue(entity.AccountId.Value, out var accName))
+            {
+                dto.AccountName = accName;
+            }
+
+            var telemetry = await SessionManager.GetLatestTelemetryAsync(entity, connectIfIdle: false, cancellationToken);
+            dto.SessionState = telemetry.SessionState;
+            dto.IsMqttConnected = telemetry.IsMqttConnected;
+            dto.IsPrinterOnline = telemetry.IsPrinterOnline;
+            dto.LastReportAtUtc = telemetry.LastReportAtUtc;
+            dto.CurrentGcodeState = telemetry.GcodeState;
+            dto.CurrentProgressPercent = telemetry.ProgressPercent;
+            dto.NozzleTemperature = telemetry.NozzleTemp;
+            dto.BedTemperature = telemetry.BedTemp;
+        }
+    }
+}

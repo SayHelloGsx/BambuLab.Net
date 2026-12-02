@@ -1,18 +1,27 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
+using BambuLab.Sdk.Exceptions;
 using FluentFTP;
 
 namespace BambuLab.Sdk.Ftp;
 
-public class BambuLabFtpClient
+public sealed record FtpFileEntry(
+    string Name,
+    string FullPath,
+    long SizeBytes,
+    bool IsDirectory,
+    DateTime ModifiedTimeUtc);
+
+public class BambuLabFtpClient : IAsyncDisposable
 {
     protected string ServerIp { get; }
     protected int Port { get; }
     protected string User { get; }
     protected string AccessCode { get; }
-    protected FtpClient FtpClient { get; set; }
 
     public BambuLabFtpClient(string serverIp, string accessCode, string user = "bblp", int port = 990)
     {
@@ -20,72 +29,136 @@ public class BambuLabFtpClient
         Port = port;
         User = user;
         AccessCode = accessCode;
-        InitializeClient();
     }
 
-    private void InitializeClient()
+    protected virtual AsyncFtpClient CreateClient()
     {
-        FtpClient = new FtpClient(ServerIp, Port)
+        return new AsyncFtpClient(ServerIp, new NetworkCredential(User, AccessCode), Port, new FtpConfig
         {
-            Credentials = new NetworkCredential(User, AccessCode),
-            Config = new FtpConfig()
-            {
-                EncryptionMode = FtpEncryptionMode.Implicit,
-                DataConnectionType = FtpDataConnectionType.PASV,
-                ValidateAnyCertificate = true
-            }
-        };
+            EncryptionMode = FtpEncryptionMode.Implicit,
+            DataConnectionType = FtpDataConnectionType.PASV,
+            ValidateAnyCertificate = true,
+            ConnectTimeout = 15000,
+            ReadTimeout = 30000,
+            DataConnectionConnectTimeout = 15000,
+            DataConnectionReadTimeout = 30000
+        });
     }
 
-    private Task ConnectAsync()
+    private async Task<T> RunSessionAsync<T>(Func<AsyncFtpClient, CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
     {
-        FtpClient.Connect();
-        return Task.CompletedTask;
-    }
+        if (string.IsNullOrWhiteSpace(ServerIp) || string.IsNullOrWhiteSpace(AccessCode))
+        {
+            throw new BambuLabFtpException(ErrorCodes.Ftp.LanConfigurationRequired, "LAN IP address and LAN access code are required for FTPS operations.");
+        }
 
-    private Task DisconnectAsync()
-    {
-        FtpClient.Disconnect();
-        return Task.CompletedTask;
-    }
-
-    private async Task<T> ConnectAndRunAsync<T>(Func<Task<T>> func)
-    {
+        await using var client = CreateClient();
         try
         {
-            await ConnectAsync();
-            return await func();
+            await client.Connect(cancellationToken);
+            return await operation(client, cancellationToken);
         }
-        catch (Exception)
+        catch (BambuLabSdkException)
         {
             throw;
         }
+        catch (Exception ex)
+        {
+            throw new BambuLabFtpException(ErrorCodes.Ftp.OperationFailed, $"FTPS operation on {ServerIp}:{Port} failed: {ex.Message}", ex);
+        }
         finally
         {
-            await DisconnectAsync();
+            if (client.IsConnected)
+            {
+                await client.Disconnect(cancellationToken);
+            }
         }
     }
 
-    public Task<string> UploadFileAsync(Stream fileStream, string filePath)
+    public virtual Task<IReadOnlyList<FtpFileEntry>> ListFilesAsync(string remoteDirectory = "/", CancellationToken cancellationToken = default)
     {
-        return ConnectAndRunAsync(() =>
+        return RunSessionAsync<IReadOnlyList<FtpFileEntry>>(async (client, ct) =>
         {
-            FtpClient.UploadStream(fileStream, filePath);
-            return Task.FromResult(filePath);
-        });
+            var items = await client.GetListing(remoteDirectory, ct);
+            var list = new List<FtpFileEntry>(items.Length);
+            foreach (var item in items)
+            {
+                list.Add(new FtpFileEntry(
+                    item.Name,
+                    item.FullName,
+                    item.Size,
+                    item.Type == FtpObjectType.Directory,
+                    item.Modified.ToUniversalTime()));
+            }
+            return list;
+        }, cancellationToken);
     }
 
-    public Task<string> DeleteFileAsync(string filePath)
+    public virtual Task<string> UploadFileAsync(
+        Stream fileStream,
+        string remotePath,
+        Action<double>? progressPercentCallback = null,
+        CancellationToken cancellationToken = default)
     {
-        return ConnectAndRunAsync(() =>
+        return RunSessionAsync(async (client, ct) =>
         {
-            FtpClient.DeleteFile(filePath);
-            return Task.FromResult(filePath);
-        });
+            var normalizedPath = remotePath.StartsWith('/') ? remotePath : "/" + remotePath;
+            IProgress<FtpProgress>? progress = progressPercentCallback == null
+                ? null
+                : new Progress<FtpProgress>(p => progressPercentCallback(p.Progress));
+
+            var status = await client.UploadStream(fileStream, normalizedPath, FtpRemoteExists.Overwrite, createRemoteDir: true, progress: progress, token: ct);
+            if (status == FtpStatus.Failed)
+            {
+                throw new BambuLabFtpException(ErrorCodes.Ftp.OperationFailed, $"Uploading '{normalizedPath}' failed.");
+            }
+
+            return normalizedPath;
+        }, cancellationToken);
     }
 
-    public void Close()
+    public virtual Task<byte[]> DownloadBytesAsync(string remotePath, CancellationToken cancellationToken = default)
     {
-        FtpClient.Dispose();
+        return RunSessionAsync(async (client, ct) =>
+        {
+            using var ms = new MemoryStream();
+            var ok = await client.DownloadStream(ms, remotePath, token: ct);
+            if (!ok)
+            {
+                throw new BambuLabFtpException(ErrorCodes.Ftp.OperationFailed, $"Downloading '{remotePath}' failed.");
+            }
+
+            return ms.ToArray();
+        }, cancellationToken);
     }
+
+    public virtual Task DownloadToStreamAsync(string remotePath, Stream destination, CancellationToken cancellationToken = default)
+    {
+        return RunSessionAsync(async (client, ct) =>
+        {
+            var ok = await client.DownloadStream(destination, remotePath, token: ct);
+            if (!ok)
+            {
+                throw new BambuLabFtpException(ErrorCodes.Ftp.OperationFailed, $"Downloading '{remotePath}' failed.");
+            }
+
+            return true;
+        }, cancellationToken);
+    }
+
+    public virtual Task<string> DeleteFileAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        return RunSessionAsync(async (client, ct) =>
+        {
+            await client.DeleteFile(filePath, ct);
+            return filePath;
+        }, cancellationToken);
+    }
+
+    public virtual Task<bool> FileExistsAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        return RunSessionAsync((client, ct) => client.FileExists(filePath, ct), cancellationToken);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

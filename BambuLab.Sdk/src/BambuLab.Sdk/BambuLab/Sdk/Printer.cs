@@ -1,344 +1,489 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using BambuLab.Sdk.Camera;
+using BambuLab.Sdk.Exceptions;
 using BambuLab.Sdk.Ftp;
+using BambuLab.Sdk.Models;
 using BambuLab.Sdk.Mqtt;
 
 namespace BambuLab.Sdk;
 
-public abstract class Printer : IPrinter
+public class Printer : IPrinter
 {
-    protected virtual string IpAddress { get; }
-    protected virtual string AccessCode { get; }
-    protected virtual string Serial { get; }
-    protected virtual string UserName { get; }
+    private string _lastHmsSignature = string.Empty;
+
+    protected virtual BambuPrinterOptions Options { get; }
     protected virtual BambuLabMqttClient BambuLabMqttClient { get; }
-    protected virtual BambuLabFtpClient BambuLabFtpClient { get; }
+    protected virtual BambuLabFtpClient? BambuLabFtpClient { get; }
+    protected virtual BambuPort6000CameraClient? Port6000CameraClient { get; }
 
-    protected virtual PrintStatusEnum LastPrintStatus { get; set; }
-    protected virtual GcodeStateEnum LastGcodeState { get; set; }
+    protected virtual PrintStatusEnum LastPrintStatus { get; set; } = PrintStatusEnum.UNKNOWN;
+    protected virtual GcodeStateEnum LastGcodeState { get; set; } = GcodeStateEnum.UNKNOWN;
 
-    public event Func<PrintStatusEnum, GcodeStateEnum, Task> OnPrintStatusChanged;
+    public event Func<PrintStatusEnum, GcodeStateEnum, Task>? OnPrintStatusChanged;
+    public event Func<PrinterStateSnapshot, Task>? OnStateChanged;
+    public event Func<bool, Task>? OnConnectionStateChanged;
+    public event Func<bool, Task>? OnPrinterOnlineStateChanged;
+    public event Func<IReadOnlyList<HmsErrorEntry>, Task>? OnHmsErrorsChanged;
 
     public bool IsMqttConnected => BambuLabMqttClient.IsConnected;
+    public bool IsPrinterOnline => BambuLabMqttClient.IsPrinterOnline;
+    public BambuConnectionMode ConnectionMode => Options.Mode;
+    public bool CanUseLocalFtps => BambuLabFtpClient != null;
+    public bool CanUseLocalCamera => !string.IsNullOrWhiteSpace(Options.LanIpAddress) && !string.IsNullOrWhiteSpace(Options.LanAccessCode);
+    public PrinterStateSnapshot CurrentState => BambuLabMqttClient.CurrentSnapshot;
 
-    public Printer(string ipAddress, string accessCode, string serial, string userName)
+    public Printer(BambuPrinterOptions options)
     {
-        IpAddress = ipAddress;
-        AccessCode = accessCode;
-        Serial = serial;
-        UserName = userName;
+        Options = options ?? throw new ArgumentNullException(nameof(options));
 
-        BambuLabMqttClient = new BambuLabMqttClient(ipAddress, accessCode, serial, userName)
-            .RegisterDataUpdatedEvent(OnDataUpdateAsync);
+        BambuLabMqttClient = new BambuLabMqttClient(
+            options.MqttHost,
+            options.MqttAccessSecret,
+            options.Serial,
+            options.MqttUserName,
+            options.MqttPort,
+            options.TimeoutSeconds,
+            options.AutoReconnect,
+            options.KnownModel,
+            options.Logger,
+            options.WatchdogOfflineTimeoutSeconds);
 
-        BambuLabFtpClient = new BambuLabFtpClient(ipAddress, accessCode);
-    }
+        BambuLabMqttClient.OnStateSnapshotUpdatedAsync += HandleSnapshotUpdatedAsync;
+        BambuLabMqttClient.OnConnectionStateChangedAsync += HandleConnectionChangedAsync;
+        BambuLabMqttClient.OnPrinterOnlineStateChangedAsync += HandlePrinterOnlineStateChangedAsync;
 
-    public virtual async Task ConnectAsync()
-    {
-        await BambuLabMqttClient.ConnectAsync();
-    }
-
-    public virtual async Task DisconnectAsync()
-    {
-        await BambuLabMqttClient.DisconnectAsync();
-    }
-
-    public Printer RegisterOnPrintStatusChangedAsync(Func<PrintStatusEnum, GcodeStateEnum, Task> func)
-    {
-        OnPrintStatusChanged += func;
-        return this;
-    }
-
-    #region Get
-    public virtual async Task<int?> GetRemainingTimeAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<int?>("mc_remaining_time");
-    }
-
-    public virtual async Task<int?> GetPercentageAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<int?>("mc_percent");
-    }
-
-    public virtual async Task<GcodeStateEnum> GetPrinterStateAsync()
-    {
-        return await BambuLabMqttClient.FindAsync("gcode_state", GcodeStateEnum.UNKNOWN);
-    }
-
-    public virtual async Task<int?> GetPrintSpeedAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<int?>("spd_mag");
-    }
-
-    public virtual async Task<float> GetBedTemperature()
-    {
-        return await BambuLabMqttClient.FindAsync("bed_temper", 0.0f);
-    }
-
-    public virtual async Task<float> GetNozzleTemperatureAsync()
-    {
-        return await BambuLabMqttClient.FindAsync("nozzle_temper", 0.0f);
-    }
-
-    public virtual async Task<float?> GetNozzleTemperatureTargetAsync()
-    {
-        return await BambuLabMqttClient.FindAsync<float?>("nozzle_target_temper", null);
-    }
-
-    public virtual async Task<int> CurrentLayerNumAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<int>("layer_num");
-    }
-
-    public virtual async Task<int> TotalLayerNumAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<int>("total_layer_num");
-    }
-
-    public virtual async Task<int?> GetGcodeFilePreparePercentageAsync()
-    {
-        return await BambuLabMqttClient.FindAsync<int?>("gcode_file_prepare_percent", null);
-    }
-
-    public virtual async Task<float> GetNozzleDiameterAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<float>("nozzle_diameter");
-    }
-
-    public virtual async Task<NozzleTypeEnum> GetNozzleTypeAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<NozzleTypeEnum>("nozzle_type");
-    }
-
-    public virtual async Task<string> GetFileNameAsync()
-    {
-        return await BambuLabMqttClient.FindAsync<string>("gcode_file", null);
-    }
-
-    public virtual async Task<LightStateEnum> GetLightStateAsync()
-    {
-        var lightsReport = await BambuLabMqttClient.GetAsync<List<Dictionary<string, string>>>("lights_report");
-
-        if (lightsReport == null || lightsReport.Count == 0)
+        if (!string.IsNullOrWhiteSpace(options.LanIpAddress) && !string.IsNullOrWhiteSpace(options.LanAccessCode))
         {
-            return LightStateEnum.unknow;
+            BambuLabFtpClient = new BambuLabFtpClient(options.LanIpAddress!, options.LanAccessCode!, "bblp", options.FtpPort);
+            Port6000CameraClient = new BambuPort6000CameraClient(options.LanIpAddress!, options.LanAccessCode!, "bblp", options.CameraPort);
         }
-
-        return lightsReport[0].ContainsKey("mode") ? lightsReport[0]["mode"].GetEnumValueOrDefault(LightStateEnum.unknow) : LightStateEnum.unknow;
     }
 
-    public virtual async Task<PrintStatusEnum> GetCurrentStateAsync()
-    {
-        return await BambuLabMqttClient.GetAsync<PrintStatusEnum>("stg_cur");
-    }
+    public virtual Task ConnectAsync(CancellationToken cancellationToken = default)
+        => BambuLabMqttClient.ConnectAsync(cancellationToken);
+
+    public virtual Task DisconnectAsync(CancellationToken cancellationToken = default)
+        => BambuLabMqttClient.DisconnectAsync(cancellationToken);
+
+    public virtual Task<bool> WaitForPrinterReportAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+        => BambuLabMqttClient.WaitForFirstReportAsync(timeout, cancellationToken);
+
+    public virtual Task<bool> RequestRefreshAsync(bool force = false, CancellationToken cancellationToken = default)
+        => BambuLabMqttClient.RequestFullRefreshAsync(force, cancellationToken);
+
+    #region State Readers (Zero-Roundtrip In-Memory Snapshot Reads)
+
+    public virtual Task<int?> GetRemainingTimeAsync() => Task.FromResult(CurrentState.PrintJob.RemainingMinutes);
+    public virtual Task<int?> GetPercentageAsync() => Task.FromResult(CurrentState.PrintJob.ProgressPercent);
+    public virtual Task<GcodeStateEnum> GetPrinterStateAsync() => Task.FromResult(CurrentState.PrintJob.GcodeState);
+    public virtual Task<int?> GetPrintSpeedAsync() => Task.FromResult(CurrentState.PrintJob.SpeedMagnitudePercent);
+    public virtual Task<float> GetBedTemperature() => Task.FromResult(CurrentState.Temperatures.BedTemp);
+    public virtual Task<float> GetNozzleTemperatureAsync() => Task.FromResult(CurrentState.Temperatures.NozzleTemp);
+    public virtual Task<float?> GetNozzleTemperatureTargetAsync() => Task.FromResult(CurrentState.Temperatures.NozzleTargetTemp);
+    public virtual Task<int> CurrentLayerNumAsync() => Task.FromResult(CurrentState.PrintJob.CurrentLayer);
+    public virtual Task<int> TotalLayerNumAsync() => Task.FromResult(CurrentState.PrintJob.TotalLayers);
+    public virtual Task<int?> GetGcodeFilePreparePercentageAsync() => Task.FromResult(CurrentState.PrintJob.GcodeFilePreparePercent);
+    public virtual Task<float> GetNozzleDiameterAsync() => Task.FromResult(CurrentState.PrintJob.NozzleDiameter);
+    public virtual Task<NozzleTypeEnum> GetNozzleTypeAsync() => Task.FromResult(CurrentState.PrintJob.NozzleType);
+    public virtual Task<string?> GetFileNameAsync() => Task.FromResult(CurrentState.PrintJob.FileName);
+    public virtual Task<LightStateEnum> GetLightStateAsync() => Task.FromResult(CurrentState.LightsAndCamera.ChamberLight);
+    public virtual Task<PrintStatusEnum> GetCurrentStateAsync() => Task.FromResult(CurrentState.PrintJob.CurrentStage);
+
     #endregion
 
-    #region Publish
-    /// <summary>
-    /// Turn the light on
-    /// </summary>
-    /// <returns></returns>
-    public virtual async Task<bool> TurnLightOnAsync()
-    {
-        return await BambuLabMqttClient.PublishCommandAsync(Commands.TurnLightOn);
-    }
+    #region Controls & Commands
 
-    /// <summary>
-    /// Turn the light off
-    /// </summary>
-    /// <returns></returns>
-    public virtual async Task<bool> TurnLightOffAsync()
+    private void EnsureWriteControlAllowed()
     {
-        return await BambuLabMqttClient.PublishCommandAsync(Commands.TurnLightOff);
-    }
-
-    public virtual async Task<bool> StartPrintAsync(string filename, int plateNumber, bool useAms = true, List<int> amsMapping = null)
-    {
-        if (amsMapping == null)
+        if (CurrentState.Health.MqttSignatureRequired)
         {
-            amsMapping = new List<int> { 0 };
+            throw new BambuLabMQTTException(
+                ErrorCodes.MQTTClient.CommandRejectedByAuthorizationControl,
+                "Printer firmware requires signed MQTT commands (Authorization Control enabled). Only lighting and telemetry reading are allowed unless LAN Developer Mode is enabled on the printer.");
+        }
+    }
+
+    public virtual Task<bool> TurnLightOnAsync(CancellationToken cancellationToken = default)
+        => SetChamberLightAsync(true, cancellationToken);
+
+    public virtual Task<bool> TurnLightOffAsync(CancellationToken cancellationToken = default)
+        => SetChamberLightAsync(false, cancellationToken);
+
+    public virtual async Task<bool> SetChamberLightAsync(bool turnOn, CancellationToken cancellationToken = default)
+    {
+        var primarySent = await BambuLabMqttClient.PublishCommandAsync(Commands.BuildChamberLight(turnOn, 0, "chamber_light"), cancellationToken);
+        if (CurrentState.Info.Capabilities.SupportsSecondaryChamberLight)
+        {
+            await BambuLabMqttClient.PublishCommandAsync(Commands.BuildChamberLight(turnOn, 0, "chamber_light2"), cancellationToken);
+        }
+        return primarySent;
+    }
+
+    public virtual Task<bool> StartPrintAsync(
+        string filename,
+        int plateNumber = 1,
+        bool useAms = true,
+        List<int>? amsMapping = null,
+        bool bedLeveling = true,
+        bool flowCalibration = false,
+        bool vibrationCalibration = false,
+        bool timelapse = false,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        var payload = Commands.BuildStartProjectFile(
+            filename,
+            plateNumber,
+            useAms,
+            amsMapping,
+            bedLeveling,
+            flowCalibration,
+            vibrationCalibration,
+            layerInspect: false,
+            timelapse: timelapse,
+            model: CurrentState.Info.Model,
+            sequenceId: 0);
+
+        return BambuLabMqttClient.PublishCommandAsync(payload, cancellationToken);
+    }
+
+    public virtual Task<bool> StartGcodeFilePrintAsync(string gcodeFilePath, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(Commands.BuildStartGcodeFile(gcodeFilePath, 0), cancellationToken);
+    }
+
+    public virtual Task<bool> PausePrintAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        if (CurrentState.PrintJob.GcodeState == GcodeStateEnum.PAUSE)
+        {
+            return Task.FromResult(true);
         }
 
-        var command = new Dictionary<string, object>
+        return BambuLabMqttClient.PublishCommandAsync(Commands.BuildPrintAction("pause", 0), cancellationToken);
+    }
+
+    public virtual Task<bool> ResumePrintAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        if (CurrentState.PrintJob.GcodeState == GcodeStateEnum.RUNNING)
         {
-            { "print", new Dictionary<string, object>
-                {
-                    { "command", "project_file" },
-                    { "param", $"Metadata/plate_{plateNumber}.gcode" },
-                    { "subtask_name", filename },
-                    { "bed_leveling", true },
-                    { "flow_calibration", true },
-                    { "vibration_calibration", true },
-                    { "url", $"ftp://{filename}" },
-                    { "layer_inspect", false },
-                    { "use_ams", useAms },
-                    { "ams_mapping", amsMapping }
-                }
+            return Task.FromResult(true);
+        }
+
+        return BambuLabMqttClient.PublishCommandAsync(Commands.BuildPrintAction("resume", 0), cancellationToken);
+    }
+
+    public virtual Task<bool> StopPrintAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(Commands.BuildPrintAction("stop", 0), cancellationToken);
+    }
+
+    public virtual Task<bool> SkipObjectsAsync(IEnumerable<int> objectIds, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(Commands.BuildSkipObjects(objectIds, 0), cancellationToken);
+    }
+
+    public virtual Task<bool> SetBedTemperatureAsync(int temperature, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        var clamped = Math.Clamp(temperature, 0, 125);
+        return BambuLabMqttClient.SendGcodeLineAsync($"M140 S{clamped}\n", cancellationToken);
+    }
+
+    public virtual Task<bool> SetNozzleTemperatureAsync(int temperature, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        var clamped = Math.Clamp(temperature, 0, 350);
+        return BambuLabMqttClient.SendGcodeLineAsync($"M104 S{clamped}\n", cancellationToken);
+    }
+
+    public virtual Task<bool> SetChamberTemperatureAsync(int temperature, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        var clamped = Math.Clamp(temperature, 0, 70);
+        var model = CurrentState.Info.Model;
+        string gcode;
+        if (model == PrinterModel.X1E)
+        {
+            gcode = $"M141 S{clamped}\n";
+        }
+        else if (clamped > 40)
+        {
+            gcode = $"M145 P1\nM141 S{clamped}\n";
+        }
+        else
+        {
+            gcode = $"M141 S{clamped}\nM145 P0\n";
+        }
+        return BambuLabMqttClient.SendGcodeLineAsync(gcode, cancellationToken);
+    }
+
+    public virtual Task<bool> SetFanSpeedAsync(FanType fanType, int percent, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        var clamped = Math.Clamp(percent, 0, 100);
+        var roundedPct = (int)Math.Round(clamped / 10.0) * 10;
+        var pwm = (int)Math.Ceiling(255.0 * roundedPct / 100.0);
+        var fanIndex = (int)fanType;
+        return BambuLabMqttClient.SendGcodeLineAsync($"M106 P{fanIndex} S{pwm}\n", cancellationToken);
+    }
+
+    public virtual Task<bool> SetPrintSpeedAsync(PrintSpeedEnum speedLevel, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(Commands.BuildPrintSpeed(speedLevel, 0), cancellationToken);
+    }
+
+    public virtual Task<bool> HomePrinterAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.SendGcodeLineAsync("G28\n", cancellationToken);
+    }
+
+    public virtual Task<bool> MoveAxisAsync(AxisType axis, float deltaMillimeters, int feedrateMmPerMin = 3000, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        var effectiveSpeed = axis == AxisType.Z && feedrateMmPerMin == 3000 ? 900 : feedrateMmPerMin;
+        var gcode = Commands.BuildMoveAxisGcode(axis, deltaMillimeters, CurrentState.Info.Model, effectiveSpeed);
+        return BambuLabMqttClient.SendGcodeLineAsync(gcode, cancellationToken);
+    }
+
+    public virtual Task<bool> CalibrateAsync(
+        bool bedLeveling = true,
+        bool vibrationCompensation = true,
+        bool motorNoiseCancellation = true,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(
+            Commands.BuildCalibration(bedLeveling, vibrationCompensation, motorNoiseCancellation, 0),
+            cancellationToken);
+    }
+
+    public virtual Task<bool> SetFilamentTrayAsync(
+        int amsId,
+        int trayId,
+        FilamentEnum filamentMaterial,
+        string hexColorRgb,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        var info = filamentMaterial.GetAttribute<FilamentInfoAttribute>()
+                   ?? new FilamentInfoAttribute("GFL99", 190, 240, "PLA");
+
+        var payload = Commands.BuildAmsFilamentSetting(
+            amsId,
+            trayId,
+            info.TrayInfoIdx,
+            info.TrayType,
+            hexColorRgb,
+            info.NozzleTempMin,
+            info.NozzleTempMax,
+            0);
+
+        return BambuLabMqttClient.PublishCommandAsync(payload, cancellationToken);
+    }
+
+    public virtual Task<bool> LoadFilamentSpoolAsync(int targetTray = 254, int targetTemp = 215, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(
+            Commands.BuildChangeFilament(targetTray, 0, targetTemp, 0),
+            cancellationToken);
+    }
+
+    public virtual Task<bool> UnloadFilamentSpoolAsync(int targetTemp = 215, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(
+            Commands.BuildChangeFilament(255, 0, 0, 0),
+            cancellationToken);
+    }
+
+    public virtual Task<bool> ResumeFilamentActionAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.PublishCommandAsync(Commands.BuildAmsControl("resume", 0), cancellationToken);
+    }
+
+    public virtual Task<bool> SendGcodeAsync(string gcodeLines, CancellationToken cancellationToken = default)
+    {
+        EnsureWriteControlAllowed();
+        return BambuLabMqttClient.SendGcodeLineAsync(gcodeLines.EndsWith('\n') ? gcodeLines : gcodeLines + "\n", cancellationToken);
+    }
+
+    #endregion
+
+    #region FTPS & Camera
+
+    public virtual Task<IReadOnlyList<FtpFileEntry>> ListFilesAsync(string remoteDirectory = "/", CancellationToken cancellationToken = default)
+    {
+        EnsureLocalFtpConfigured();
+        return BambuLabFtpClient!.ListFilesAsync(remoteDirectory, cancellationToken);
+    }
+
+    public virtual Task<string> UploadFileAsync(
+        Stream fileStream,
+        string remotePath = "ftp_upload.gcode",
+        Action<double>? progressCallback = null,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureLocalFtpConfigured();
+        return BambuLabFtpClient!.UploadFileAsync(fileStream, remotePath, progressCallback, cancellationToken);
+    }
+
+    public virtual Task<byte[]> DownloadFileBytesAsync(string remotePath, CancellationToken cancellationToken = default)
+    {
+        EnsureLocalFtpConfigured();
+        return BambuLabFtpClient!.DownloadBytesAsync(remotePath, cancellationToken);
+    }
+
+    public virtual Task DownloadFileToStreamAsync(string remotePath, Stream destination, CancellationToken cancellationToken = default)
+    {
+        EnsureLocalFtpConfigured();
+        return BambuLabFtpClient!.DownloadToStreamAsync(remotePath, destination, cancellationToken);
+    }
+
+    public virtual Task<string> DeleteFileAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        EnsureLocalFtpConfigured();
+        return BambuLabFtpClient!.DeleteFileAsync(filePath, cancellationToken);
+    }
+
+    public virtual CameraStreamDescriptor GetCameraDescriptor()
+    {
+        var caps = CurrentState.Info.Capabilities;
+        var hasLan = !string.IsNullOrWhiteSpace(Options.LanIpAddress) && !string.IsNullOrWhiteSpace(Options.LanAccessCode);
+
+        if (caps.CameraType == CameraStreamType.Rtsps)
+        {
+            var reportedRtsp = CurrentState.LightsAndCamera.RtspUrl;
+            if (!string.IsNullOrWhiteSpace(reportedRtsp))
+            {
+                return new CameraStreamDescriptor(CameraStreamType.Rtsps, true, reportedRtsp, 322);
             }
-        };
 
-        return await BambuLabMqttClient.PublishCommandAsync(command);
-    }
+            if (hasLan)
+            {
+                var url = $"rtsps://bblp:{Uri.EscapeDataString(Options.LanAccessCode!)}@{Options.LanIpAddress}:322/streaming/live/1";
+                return new CameraStreamDescriptor(CameraStreamType.Rtsps, true, url, 322);
+            }
 
-    /// <summary>
-    /// Pause print
-    /// </summary>
-    /// <returns></returns>
-    public virtual async Task<bool> PausePrintAsync()
-    {
-        if (await GetPrinterStateAsync() == GcodeStateEnum.PAUSE)
-        {
-            return true;
+            return new CameraStreamDescriptor(CameraStreamType.Rtsps, false);
         }
 
-        return await BambuLabMqttClient.PublishCommandAsync(Commands.Pause);
+        return new CameraStreamDescriptor(CameraStreamType.Port6000Jpeg, hasLan, null, Options.CameraPort);
     }
 
-    /// <summary>
-    /// Resume print
-    /// </summary>
-    /// <returns></returns>
-    public virtual async Task<bool> ResumePrintAsync()
+    public virtual Task<byte[]> CaptureCameraSnapshotAsync(CancellationToken cancellationToken = default)
     {
-        if (await GetPrinterStateAsync() == GcodeStateEnum.RUNNING)
+        var descriptor = GetCameraDescriptor();
+        if (descriptor.StreamType != CameraStreamType.Port6000Jpeg)
         {
-            return true;
+            throw new BambuLabCameraException(
+                ErrorCodes.Camera.UnsupportedStreamType,
+                $"Model {CurrentState.Info.Model} uses RTSPS streaming ({descriptor.RtspsUrl ?? "port 322"}) rather than Port 6000 JPEG frames.");
         }
 
-        return await BambuLabMqttClient.PublishCommandAsync(Commands.Resume);
+        if (Port6000CameraClient == null)
+        {
+            throw new BambuLabCameraException(
+                ErrorCodes.Camera.LanConfigurationRequired,
+                "LAN IP address and LAN access code are required to capture camera snapshots.");
+        }
+
+        return Port6000CameraClient.CaptureSnapshotAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Stop print
-    /// </summary>
-    /// <returns></returns>
-    public virtual async Task<bool> StopPrintAsync()
+    public virtual IAsyncEnumerable<ReadOnlyMemory<byte>> StreamCameraFramesAsync(CancellationToken cancellationToken = default)
     {
-        return await BambuLabMqttClient.PublishCommandAsync(Commands.Stop);
+        if (Port6000CameraClient == null)
+        {
+            throw new BambuLabCameraException(
+                ErrorCodes.Camera.LanConfigurationRequired,
+                "LAN IP address and LAN access code are required to stream Port 6000 camera frames.");
+        }
+
+        return Port6000CameraClient.ReadFramesAsync(cancellationToken);
     }
 
-    public virtual async Task<bool> ResumeFilamentActionAsync()
+    private void EnsureLocalFtpConfigured()
     {
-        return await BambuLabMqttClient.PublishCommandAsync(Commands.ResumeFilamentAction);
+        if (BambuLabFtpClient == null)
+        {
+            throw new BambuLabFtpException(
+                ErrorCodes.Ftp.LanConfigurationRequired,
+                "FTPS requires LAN IP address and LAN access code (configure Lan or Hybrid mode).");
+        }
     }
 
-    /// <summary>
-    /// Set bed temperature
-    /// </summary>
-    /// <param name="temperature"></param>
-    /// <returns></returns>
-    public virtual async Task<bool> SetBedTemperatureAsync(int temperature)
-    {
-        return await BambuLabMqttClient.SendGcodeLineAsync($"M140 S{temperature}\n");
-    }
-
-    /// <summary>
-    /// Set printer to home
-    /// </summary>
-    /// <returns></returns>
-    public virtual async Task<bool> HomePrinterAsync()
-    {
-        return await BambuLabMqttClient.SendGcodeLineAsync("G28\n");
-    }
-
-    public virtual async Task<bool> SetPrintSpeedAsync(PrintSpeedEnum speedLevel)
-    {
-        return await BambuLabMqttClient.PublishCommandAsync(Commands.SetPrintSpeedLvl, speedLevel);
-    }
-
-    //public virtual async Task<bool> LoadFilamentSpoolAsync()
-    //{
-    //    return await BambuLabMQTTClient.PublishCommandAsync(Commands.LoadFilamentSpool);
-    //}
-
-    //public virtual async Task<bool> UnloadFilamentSpoolAsync()
-    //{
-    //    return await BambuLabMQTTClient.PublishCommandAsync(Commands.UnloadFilamentSpool);
-    //}
-
-    //public virtual async Task<bool> SetPrinterFilamentAsync(FilamentEnum filamentMaterial, string colour)
-    //{
-    //    if (colour.Length != 6)
-    //    {
-    //        throw new ArgumentException("Colour must be a 6 character hex string");
-    //    }
-
-    //    var filamentInfo = filamentMaterial.GetAttribute<FilamentInfoAttribute>();
-
-    //    return await BambuLabMQTTClient.PublishCommandAsync(new Dictionary<string, object>
-    //    {
-    //        {
-    //            "print", new Dictionary<string, object>
-    //            {
-    //                { "command", "ams_filament_setting" },
-    //                { "ams_id", 255 },
-    //                { "tray_id", 254 },
-    //                { "tray_info_idx", filamentInfo.TrayInfoIdx },
-    //                { "tray_color", $"{colour.ToUpper()}FF" },
-    //                { "nozzle_temp_min", filamentInfo.NozzleTempMin },
-    //                { "nozzle_temp_max", filamentInfo.NozzleTempMax },
-    //                { "tray_type", filamentInfo.TrayType }
-    //            }
-    //        }
-    //    });
-    //}
-
-    //public virtual async Task<bool> MoveZAxisAsync(int height)
-    //{
-    //    return await BambuLabMQTTClient.SendGcodeLineAsync($"G90\nG0 Z{height}\n");
-    //}
-
-    //public virtual async Task<bool> CalibrateAsync(bool bedLevelling = true, bool motorNoiseCancellation = true, bool vibrationCompensation = true)
-    //{
-    //    int bitmask = 0;
-
-    //    if (bedLevelling) bitmask |= 1 << 1;
-    //    if (vibrationCompensation) bitmask |= 1 << 2;
-    //    if (motorNoiseCancellation) bitmask |= 1 << 3;
-
-    //    return await BambuLabMQTTClient.PublishCommandAsync(Commands.Calibrate, bitmask);
-    //}
     #endregion
 
-    protected virtual async Task OnDataUpdateAsync(Dictionary<string, string> data)
+    protected virtual async Task HandleSnapshotUpdatedAsync(PrinterStateSnapshot snapshot)
     {
-        var currentStatus = await GetCurrentStateAsync();
-        var currentGcodeState = await GetPrinterStateAsync();
-
-        if (LastPrintStatus == currentStatus && LastGcodeState == currentGcodeState)
+        if (OnStateChanged != null)
         {
-            return;
+            await OnStateChanged.Invoke(snapshot);
         }
 
-        LastPrintStatus = currentStatus;
-        LastGcodeState = currentGcodeState;
+        var currentStatus = snapshot.PrintJob.CurrentStage;
+        var currentGcode = snapshot.PrintJob.GcodeState;
 
-        if (null != OnPrintStatusChanged)
+        if (LastPrintStatus != currentStatus || LastGcodeState != currentGcode)
         {
-            await OnPrintStatusChanged.Invoke(currentStatus, currentGcodeState);
+            LastPrintStatus = currentStatus;
+            LastGcodeState = currentGcode;
+            if (OnPrintStatusChanged != null)
+            {
+                await OnPrintStatusChanged.Invoke(currentStatus, currentGcode);
+            }
+        }
+
+        var hmsSig = snapshot.Health.HmsErrors.Count == 0
+            ? string.Empty
+            : string.Join(",", snapshot.Health.HmsErrors.Select(h => h.FormattedCode));
+
+        if (!string.Equals(_lastHmsSignature, hmsSig, StringComparison.Ordinal))
+        {
+            _lastHmsSignature = hmsSig;
+            if (OnHmsErrorsChanged != null)
+            {
+                await OnHmsErrorsChanged.Invoke(snapshot.Health.HmsErrors);
+            }
         }
     }
 
-    public virtual async Task<string> DeleteFileAsync(string filePath)
+    protected virtual async Task HandleConnectionChangedAsync(bool connected)
     {
-        return await BambuLabFtpClient.DeleteFileAsync(filePath);
+        if (OnConnectionStateChanged != null)
+        {
+            await OnConnectionStateChanged.Invoke(connected);
+        }
     }
 
-    public virtual async Task<string> UploadFileAsync(Stream file, string filename = "ftp_upload.gcode")
+    protected virtual async Task HandlePrinterOnlineStateChangedAsync(bool isOnline)
     {
-        return await BambuLabFtpClient.UploadFileAsync(file, filename);
+        if (OnPrinterOnlineStateChanged != null)
+        {
+            await OnPrinterOnlineStateChanged.Invoke(isOnline);
+        }
     }
 
-    public virtual Task<string> GetCameraFrameAsync()
+    public virtual async ValueTask DisposeAsync()
     {
-        throw new NotImplementedException();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await BambuLabMqttClient.DisconnectAsync();
+        await BambuLabMqttClient.DisposeAsync();
+        if (BambuLabFtpClient != null)
+        {
+            await BambuLabFtpClient.DisposeAsync();
+        }
     }
 }

@@ -1,14 +1,14 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <Import Project="..\..\..\common.props" />
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
     <RootNamespace></RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Lightweight, minimal-dependency .NET SDK for controlling and reading telemetry from Bambu Lab 3D printers (LAN, Cloud, and Hybrid modes).</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="FluentFTP" Version="50.0.1" />
-    <PackageReference Include="MQTTnet" Version="4.3.6.1152" />
-    <PackageReference Include="MQTTnet.Extensions.ManagedClient" Version="4.3.6.1152" />
-    <PackageReference Include="System.Text.Json" Version="8.0.4" />
+    <PackageReference Include="FluentFTP" Version="52.1.0" />
+    <PackageReference Include="MQTTnet" Version="5.0.1.1416" />
   </ItemGroup>
-
 </Project>

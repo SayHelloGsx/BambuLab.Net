@@ -1,11 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace BambuLab.Sdk;
 
-namespace BambuLab.Sdk;
 public enum LightStateEnum
 {
-    on,
-    off,
-    unknow = -1
+    Unknown = -1,
+    Off = 0,
+    On = 1,
+    Flashing = 2
 }

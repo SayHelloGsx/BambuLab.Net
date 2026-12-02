@@ -1,25 +1,21 @@
-version: '3.4'
-
 services:
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server
+  postgres:
+    image: postgres:16-alpine
+    container_name: bambulab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mySecretPassword!
+      POSTGRES_DB: BambuLabPrinter_Unified
+    ports:
+      - "5432:5432"
     volumes:
-      - dbdata:/var/opt/mssql
-  
-  identity-server:
-    build:
-      context: ../../
-      dockerfile: templates/service/host/IdentityServerHost/Dockerfile
-    depends_on:
-      - sqlserver      
-  
-  bambu-lab-printer:
-    build:
-      context: ../../
-      dockerfile: templates/service/host/Gsx.BambuLabPrinter.Host/Dockerfile
-    depends_on:
-      - sqlserver
-      - identity-server
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d BambuLabPrinter_Unified"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
 volumes:
-  dbdata:
+  pgdata:

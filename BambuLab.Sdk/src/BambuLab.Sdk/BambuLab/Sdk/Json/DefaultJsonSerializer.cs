@@ -1,72 +1,54 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
-using System.Threading.Tasks;
 using System.Text.Json;
-using System.Collections.Concurrent;
+using System.Threading.Tasks;
 
 namespace BambuLab.Sdk.Json;
 
 public class DefaultJsonSerializer : IJsonSerializer
 {
-    public async Task<T> DeserializeAsync<T>(string json, bool camelCase = true)
+    private static readonly ConcurrentDictionary<(bool CamelCase, bool Indented), JsonSerializerOptions> OptionsCache = new();
+
+    public async Task<T?> DeserializeAsync<T>(string json, bool camelCase = true)
     {
-        using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
-        {
-            return await JsonSerializer.DeserializeAsync<T>(stream, CreateJsonSerializerOptions(camelCase));
-        }
+        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        return await JsonSerializer.DeserializeAsync<T>(stream, GetOptions(camelCase, false));
     }
 
-    public T Deserialize<T>(string json, bool camelCase = true)
+    public T? Deserialize<T>(string json, bool camelCase = true)
     {
-        using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
-        {
-            return JsonSerializer.Deserialize<T>(stream, CreateJsonSerializerOptions(camelCase));
-        }
+        return JsonSerializer.Deserialize<T>(json, GetOptions(camelCase, false));
     }
 
     public async Task<string> SerializeAsync<T>(T data, bool camelCase = true, bool indented = false)
     {
-        using (var stream = new MemoryStream())
-        {
-            await JsonSerializer.SerializeAsync(stream, data, CreateJsonSerializerOptions(camelCase, indented));
-            return Encoding.UTF8.GetString(stream.ToArray());
-        }
+        await using var stream = new MemoryStream();
+        await JsonSerializer.SerializeAsync(stream, data, GetOptions(camelCase, indented));
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     public string Serialize<T>(T data, bool camelCase = true, bool indented = false)
     {
-        using (var stream = new MemoryStream())
-        {
-            JsonSerializer.Serialize(stream, data, CreateJsonSerializerOptions(camelCase, indented));
-            return Encoding.UTF8.GetString(stream.ToArray());
-        }
+        return JsonSerializer.Serialize(data, GetOptions(camelCase, indented));
     }
 
-    private static readonly ConcurrentDictionary<object, JsonSerializerOptions> JsonSerializerOptionsCache = new ConcurrentDictionary<object, JsonSerializerOptions>();
-
-    protected virtual JsonSerializerOptions CreateJsonSerializerOptions(bool camelCase = true, bool indented = false)
+    protected virtual JsonSerializerOptions GetOptions(bool camelCase, bool indented)
     {
-        return JsonSerializerOptionsCache.GetOrAdd(new
+        return OptionsCache.GetOrAdd((camelCase, indented), static key =>
         {
-            camelCase,
-            indented,
-        }, _ =>
-        {
-            var settings = new JsonSerializerOptions();
-
-            if (camelCase)
+            var options = new JsonSerializerOptions
             {
-                settings.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+                PropertyNameCaseInsensitive = true,
+                WriteIndented = key.Indented
+            };
+
+            if (key.CamelCase)
+            {
+                options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
             }
 
-            if (indented)
-            {
-                settings.WriteIndented = true;
-            }
-
-            return settings;
+            return options;
         });
     }
 }

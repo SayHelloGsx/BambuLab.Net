@@ -1,16 +1,18 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace BambuLab.Sdk.Exceptions;
 
 public class BambuLabSdkException : Exception
 {
-    protected virtual Dictionary<string, string> CustomData { get; } = new Dictionary<string, string>();
+    protected virtual Dictionary<string, string> CustomData { get; } = new();
+
+    public IReadOnlyDictionary<string, string> Details => CustomData;
 
     public string ErrorCode { get; }
 
     public BambuLabSdkException(string errorCode)
+        : base($"BambuLab SDK error: {errorCode}")
     {
         ErrorCode = errorCode;
     }
@@ -27,10 +29,25 @@ public class BambuLabSdkException : Exception
         ErrorCode = errorCode;
     }
 
-
-    public virtual BambuLabSdkException WithData(string key, string value)
+    public virtual BambuLabSdkException WithData(string key, string? value)
     {
-        CustomData.Add(key, value);
+        CustomData[key] = value ?? string.Empty;
         return this;
+    }
+}
+
+public class BambuLabFtpException : BambuLabSdkException
+{
+    public BambuLabFtpException(string errorCode, string? message = null, Exception? innerException = null)
+        : base(errorCode, message ?? errorCode, innerException!)
+    {
+    }
+}
+
+public class BambuLabCameraException : BambuLabSdkException
+{
+    public BambuLabCameraException(string errorCode, string? message = null, Exception? innerException = null)
+        : base(errorCode, message ?? errorCode, innerException!)
+    {
     }
 }

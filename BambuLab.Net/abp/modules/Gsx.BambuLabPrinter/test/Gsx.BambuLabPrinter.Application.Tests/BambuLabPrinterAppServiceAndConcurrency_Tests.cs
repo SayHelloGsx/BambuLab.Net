@@ -1,0 +1,271 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using BambuLab.Sdk;
+using Gsx.BambuLabPrinter.Accounts;
+using Gsx.BambuLabPrinter.Devices;
+using Gsx.BambuLabPrinter.Events;
+using Gsx.BambuLabPrinter.Runtime;
+using Gsx.BambuLabPrinter.Security;
+using Shouldly;
+using Volo.Abp;
+using Volo.Abp.Authorization;
+using Volo.Abp.Data;
+using Volo.Abp.EventBus.Distributed;
+using Volo.Abp.Modularity;
+using Volo.Abp.Security.Claims;
+using Xunit;
+
+namespace Gsx.BambuLabPrinter;
+
+public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModule>
+    : BambuLabPrinterApplicationTestBase<TStartupModule>
+    where TStartupModule : IAbpModule
+{
+    private readonly IBambuLabAccountAppService _accountAppService;
+    private readonly IDeviceAppService _deviceAppService;
+    private readonly IPrinterRuntimeAppService _runtimeAppService;
+    private readonly IBambuLabAccountRepository _accountRepository;
+    private readonly ICurrentPrincipalAccessor _principalAccessor;
+
+    protected BambuLabPrinterAppServiceAndConcurrency_Tests()
+    {
+        _accountAppService = GetRequiredService<IBambuLabAccountAppService>();
+        _deviceAppService = GetRequiredService<IDeviceAppService>();
+        _runtimeAppService = GetRequiredService<IPrinterRuntimeAppService>();
+        _accountRepository = GetRequiredService<IBambuLabAccountRepository>();
+        _principalAccessor = GetRequiredService<ICurrentPrincipalAccessor>();
+    }
+
+    [Fact]
+    public async Task BindAccount_Supports_VerifyCodeChallenge_TokenLogin_And_EncryptsSecretsAtRest()
+    {
+        // 1. Two-step verification code challenge
+        var step1 = await _accountAppService.BindAsync(new CreateBambuLabAccountDto
+        {
+            Account = "challenge@bambulab.cn",
+            CloudType = BambuLabCloudTypeEnum.China,
+            LoginMethod = BambuAccountLoginMethod.Password,
+            Password = "my-raw-password"
+        });
+        step1.Status.ShouldBe(AccountBindResultStatus.VerificationCodeRequired);
+
+        var step2 = await _accountAppService.BindAsync(new CreateBambuLabAccountDto
+        {
+            Account = "challenge@bambulab.cn",
+            CloudType = BambuLabCloudTypeEnum.China,
+            LoginMethod = BambuAccountLoginMethod.Password,
+            Password = "my-raw-password",
+            VerificationCode = "888666"
+        });
+        step2.Status.ShouldBe(AccountBindResultStatus.Succeeded);
+        step2.Account.ShouldNotBeNull();
+        step2.Account!.UserName.ShouldBe("u_88001122");
+        step2.Account.ConcurrencyStamp.ShouldNotBeNullOrWhiteSpace();
+
+        // Verify raw secret is encrypted at rest in DB
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var persisted = await _accountRepository.GetAsync(step2.Account.Id);
+            persisted.EncryptedPassword.ShouldNotBeNullOrWhiteSpace();
+            persisted.EncryptedPassword.ShouldNotBe("my-raw-password");
+            persisted.EncryptedAccessToken.ShouldNotBe("fake-cloud-access-token");
+        });
+
+        // 2. Direct AccessToken login (for OAuth / WeChat accounts)
+        var tokenBound = await _accountAppService.BindAsync(new CreateBambuLabAccountDto
+        {
+            Account = "wechat-oauth-user",
+            CloudType = BambuLabCloudTypeEnum.China,
+            LoginMethod = BambuAccountLoginMethod.AccessToken,
+            AccessToken = "oauth-direct-token"
+        });
+        tokenBound.Status.ShouldBe(AccountBindResultStatus.Succeeded);
+        tokenBound.Account!.LoginMethod.ShouldBe(BambuAccountLoginMethod.AccessToken);
+    }
+
+    [Fact]
+    public async Task OwnershipIsolation_BlocksOtherUsers_While_ManageAll_Penetrates()
+    {
+        // User A binds an account and imports a cloud printer
+        var bound = await _accountAppService.BindAsync(new CreateBambuLabAccountDto
+        {
+            Account = "owner-a@bambulab.cn",
+            CloudType = BambuLabCloudTypeEnum.China,
+            LoginMethod = BambuAccountLoginMethod.AccessToken,
+            AccessToken = "token-a"
+        });
+
+        var imported = await _deviceAppService.ImportFromCloudAsync(new ImportCloudDevicesDto
+        {
+            AccountId = bound.Account!.Id,
+            Items = new List<CloudDeviceImportItemDto>
+            {
+                new() { Serial = "00M09A35018888", LanIpAddress = "192.168.1.99", AutoConnect = false }
+            }
+        });
+        imported.Count.ShouldBe(1);
+        imported[0].ConnectionMode.ShouldBe(PrinterConnectionMode.Hybrid);
+
+        // Switch to User B (without ManageAll) -> denied on GetAsync and invisible in GetListAsync
+        using (_principalAccessor.Change(BambuLabPrinterTestConsts.CreatePrincipal(BambuLabPrinterTestConsts.UserBId, "userB", manageAll: false)))
+        {
+            var listForB = await _deviceAppService.GetListAsync(new DeviceGetListInput());
+            listForB.TotalCount.ShouldBe(0);
+
+            var ex = await Should.ThrowAsync<BusinessException>(() => _deviceAppService.GetAsync(imported[0].Id));
+            ex.Code.ShouldBe(BambuLabPrinterErrorCodes.Devices.NotOwner);
+
+            var accEx = await Should.ThrowAsync<BusinessException>(() => _accountAppService.GetAsync(bound.Account.Id));
+            accEx.Code.ShouldBe(BambuLabPrinterErrorCodes.Accounts.NotOwner);
+        }
+
+        // Switch to Admin with ManageAll -> can view and manage User A's account and printer
+        using (_principalAccessor.Change(BambuLabPrinterTestConsts.CreatePrincipal(BambuLabPrinterTestConsts.AdminUserId, "fleetAdmin", manageAll: true)))
+        {
+            var allDevices = await _deviceAppService.GetListAsync(new DeviceGetListInput());
+            allDevices.TotalCount.ShouldBe(1);
+
+            var adminRead = await _deviceAppService.GetAsync(imported[0].Id);
+            adminRead.Serial.ShouldBe("00M09A35018888");
+        }
+
+        // Principal without Devices.Control permission is blocked by AuthorizationInterceptor
+        using (_principalAccessor.Change(BambuLabPrinterTestConsts.CreatePrincipal(BambuLabPrinterTestConsts.UserAId, "userA", denyControl: true)))
+        {
+            await Should.ThrowAsync<AbpAuthorizationException>(() =>
+                _runtimeAppService.SetChamberLightAsync(imported[0].Id, new SetChamberLightInput { TurnOn = true }));
+        }
+    }
+
+    [Fact]
+    public async Task OptimisticConcurrency_TwoWriters_On_Account_And_Device_Throws_AbpDbConcurrencyException()
+    {
+        // --- 1. BambuLabAccount two-writer concurrency check ---
+        var createdAcc = (await _accountAppService.BindAsync(new CreateBambuLabAccountDto
+        {
+            Account = "concurrency@bambulab.cn",
+            CloudType = BambuLabCloudTypeEnum.China,
+            LoginMethod = BambuAccountLoginMethod.AccessToken,
+            AccessToken = "initial-token"
+        })).Account!;
+
+        var accWriterA = await _accountAppService.GetAsync(createdAcc.Id);
+        var accWriterB = await _accountAppService.GetAsync(createdAcc.Id);
+        accWriterA.ConcurrencyStamp.ShouldBe(accWriterB.ConcurrencyStamp);
+
+        // Writer A commits first -> receives refreshed ConcurrencyStamp
+        var updatedAccA = await _accountAppService.UpdateCredentialsAsync(createdAcc.Id, new UpdateBambuLabAccountDto
+        {
+            LoginMethod = BambuAccountLoginMethod.AccessToken,
+            AccessToken = "writer-a-token",
+            ConcurrencyStamp = accWriterA.ConcurrencyStamp
+        });
+        updatedAccA.Account!.ConcurrencyStamp.ShouldNotBe(accWriterA.ConcurrencyStamp);
+
+        // Writer B submits stale stamp -> MUST throw AbpDbConcurrencyException
+        await Should.ThrowAsync<AbpDbConcurrencyException>(() =>
+            _accountAppService.UpdateCredentialsAsync(createdAcc.Id, new UpdateBambuLabAccountDto
+            {
+                LoginMethod = BambuAccountLoginMethod.AccessToken,
+                AccessToken = "writer-b-stale-token",
+                ConcurrencyStamp = accWriterB.ConcurrencyStamp
+            }));
+
+        // --- 2. Device two-writer concurrency check ---
+        var createdDev = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "03900A12345678",
+            Name = "Original A1",
+            ModelName = "N2S",
+            ProductName = "A1",
+            IpAddress = "192.168.1.120",
+            AccessCode = "87654321",
+            AutoConnect = false
+        });
+
+        var devWriterA = await _deviceAppService.GetAsync(createdDev.Id);
+        var devWriterB = await _deviceAppService.GetAsync(createdDev.Id);
+
+        var updatedDevA = await _deviceAppService.UpdateAsync(createdDev.Id, new UpdateDeviceDto
+        {
+            Name = "Writer A Renamed A1",
+            IsEnabled = true,
+            AutoConnect = true,
+            ConcurrencyStamp = devWriterA.ConcurrencyStamp
+        });
+        updatedDevA.ConcurrencyStamp.ShouldNotBe(devWriterA.ConcurrencyStamp);
+
+        await Should.ThrowAsync<AbpDbConcurrencyException>(() =>
+            _deviceAppService.UpdateAsync(createdDev.Id, new UpdateDeviceDto
+            {
+                Name = "Writer B Stale Rename",
+                IsEnabled = true,
+                AutoConnect = false,
+                ConcurrencyStamp = devWriterB.ConcurrencyStamp
+            }));
+    }
+
+    [Fact]
+    public async Task PrinterRuntime_OrchestratesControls_ReadsSnapshot_And_PublishesDistributedFinishedEvent()
+    {
+        var dev = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "01P00A39187777",
+            Name = "Workbench P1S",
+            ModelName = "C12",
+            ProductName = "P1S",
+            IpAddress = "192.168.1.77",
+            AccessCode = "11223344",
+            AutoConnect = false
+        });
+
+        PrintJobFinishedEto? receivedFinishEto = null;
+        var distributedBus = GetRequiredService<IDistributedEventBus>();
+        using var sub = distributedBus.Subscribe<PrintJobFinishedEto>(eto =>
+        {
+            receivedFinishEto = eto;
+            return Task.CompletedTask;
+        });
+
+        var telemetry = await _runtimeAppService.ConnectAsync(dev.Id);
+        telemetry.IsMqttConnected.ShouldBeTrue();
+        telemetry.IsPrinterOnline.ShouldBeTrue();
+        telemetry.LastReportAtUtc.ShouldNotBeNull();
+        telemetry.DetectedModel.ShouldBe("P1S");
+        telemetry.ProgressPercent.ShouldBe(55);
+
+        await _runtimeAppService.SetChamberLightAsync(dev.Id, new SetChamberLightInput { TurnOn = true });
+        await _runtimeAppService.SetPrintSpeedAsync(dev.Id, new SetPrintSpeedInput { SpeedLevel = (int)PrintSpeedEnum.Sport });
+        await _runtimeAppService.SkipObjectsAsync(dev.Id, new SkipObjectsInput { ObjectIds = new List<int> { 4, 8 } });
+        await _runtimeAppService.SetTemperatureAsync(dev.Id, new SetTemperatureInput { Target = "Bed", Temperature = 65 });
+
+        var files = await _runtimeAppService.GetFtpFilesAsync(dev.Id, "/");
+        files.Count.ShouldBe(1);
+        files[0].Name.ShouldBe("benchy.3mf");
+
+        var snapshotStream = await _runtimeAppService.GetCameraSnapshotAsync(dev.Id);
+        snapshotStream.ContentType.ShouldBe("image/jpeg");
+
+        var fakeFactory = (FakeBambuPrinterClientFactory)GetRequiredService<IBambuPrinterClientFactory>();
+        fakeFactory.LastCreatedPrinter.ExecutedActions.ShouldContain("Light:True");
+        fakeFactory.LastCreatedPrinter.ExecutedActions.ShouldContain("Speed:Sport");
+        fakeFactory.LastCreatedPrinter.ExecutedActions.ShouldContain("Skip:4,8");
+        fakeFactory.LastCreatedPrinter.ExecutedActions.ShouldContain("BedTemp:65");
+
+        await fakeFactory.LastCreatedPrinter.TriggerFinishEventAsync();
+        receivedFinishEto.ShouldNotBeNull();
+        receivedFinishEto!.DeviceId.ShouldBe(dev.Id);
+        receivedFinishEto.IsSucceeded.ShouldBeTrue();
+
+        // Simulate printer powered off while MQTT broker remains connected
+        await fakeFactory.LastCreatedPrinter.SetSimulatedOnlineAsync(false);
+        var offlineTelemetry = await _runtimeAppService.GetTelemetryAsync(dev.Id, connectIfIdle: false);
+        offlineTelemetry.IsMqttConnected.ShouldBeTrue();
+        offlineTelemetry.IsPrinterOnline.ShouldBeFalse();
+
+        var deviceDto = await _deviceAppService.GetAsync(dev.Id);
+        deviceDto.IsMqttConnected.ShouldBeTrue();
+        deviceDto.IsPrinterOnline.ShouldBeFalse();
+    }
+}

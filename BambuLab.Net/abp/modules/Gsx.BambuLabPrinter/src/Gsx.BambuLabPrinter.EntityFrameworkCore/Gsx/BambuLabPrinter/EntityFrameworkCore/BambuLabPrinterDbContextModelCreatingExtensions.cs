@@ -12,15 +12,13 @@ namespace Gsx.BambuLabPrinter.EntityFrameworkCore;
 
 public static class BambuLabPrinterDbContextModelCreatingExtensions
 {
-    public static void ConfigureBambuLabPrinter(
-        this ModelBuilder builder)
+    public static void ConfigureBambuLabPrinter(this ModelBuilder builder)
     {
         Check.NotNull(builder, nameof(builder));
 
         builder.Entity<BambuLabPrinterUser>(b =>
         {
             b.ToTable(BambuLabPrinterDbProperties.DbTablePrefix + "Users", BambuLabPrinterDbProperties.DbSchema);
-
             b.ConfigureByConvention();
             b.ConfigureAbpUser();
 
@@ -33,30 +31,34 @@ public static class BambuLabPrinterDbContextModelCreatingExtensions
         builder.Entity<BambuLabAccount>(b =>
         {
             b.ToTable(BambuLabPrinterDbProperties.DbTablePrefix + "Accounts", BambuLabPrinterDbProperties.DbSchema);
-
             b.ConfigureByConvention();
 
             b.Property(p => p.Account).IsRequired().HasMaxLength(BambuLabAccountConsts.MaxAccountLength);
             b.Property(p => p.UserName).IsRequired().HasMaxLength(BambuLabAccountConsts.MaxUserNameLength);
+            b.Property(p => p.EncryptedPassword).HasMaxLength(BambuLabAccountConsts.MaxEncryptedSecretLength);
+            b.Property(p => p.EncryptedAccessToken).HasMaxLength(BambuLabAccountConsts.MaxEncryptedSecretLength);
+            b.Property(p => p.EncryptedRefreshToken).HasMaxLength(BambuLabAccountConsts.MaxEncryptedSecretLength);
 
-            b.HasIndex(p => p.Account).IsUnique();
-            b.HasIndex(p => p.OwnerId);
+            b.HasIndex(p => new { p.TenantId, p.Account, p.CloudType, p.IsDeleted });
+            b.HasIndex(p => new { p.TenantId, p.OwnerId });
         });
 
         builder.Entity<Device>(b =>
         {
             b.ToTable(BambuLabPrinterDbProperties.DbTablePrefix + "Devices", BambuLabPrinterDbProperties.DbSchema);
-
             b.ConfigureByConvention();
 
-            b.Property(p => p.Name).HasMaxLength(DeviceConsts.MaxNameLength);
+            b.Property(p => p.Name).IsRequired().HasMaxLength(DeviceConsts.MaxNameLength);
             b.Property(p => p.Serial).IsRequired().HasMaxLength(DeviceConsts.MaxSerialLength);
-            b.Property(p => p.ModelName).HasMaxLength(DeviceConsts.MaxModelNameLength);
-            b.Property(p => p.ProductName).HasMaxLength(DeviceConsts.MaxProductNameLength);
-            b.Property(p => p.AccessCode).HasMaxLength(DeviceConsts.MaxAccessCodeLength);
+            b.Property(p => p.ModelName).IsRequired().HasMaxLength(DeviceConsts.MaxModelNameLength);
+            b.Property(p => p.ProductName).IsRequired().HasMaxLength(DeviceConsts.MaxProductNameLength);
+            b.Property(p => p.IpAddress).HasMaxLength(DeviceConsts.MaxIpAddressLength);
+            b.Property(p => p.EncryptedAccessCode).HasMaxLength(DeviceConsts.MaxEncryptedAccessCodeLength);
 
-            b.HasIndex(p => p.Name);
-            b.HasIndex(p => p.AccountId);
+            b.HasIndex(p => new { p.TenantId, p.Serial, p.IsDeleted });
+            b.HasIndex(p => new { p.TenantId, p.OwnerId });
+            b.HasIndex(p => new { p.TenantId, p.AccountId });
+            b.HasIndex(p => new { p.IsEnabled, p.AutoConnect });
         });
     }
 }

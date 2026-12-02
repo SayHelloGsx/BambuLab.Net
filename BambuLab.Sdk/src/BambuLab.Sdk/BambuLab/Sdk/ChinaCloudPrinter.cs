@@ -1,15 +1,17 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using BambuLab.Sdk.Http;
 
 namespace BambuLab.Sdk;
 
 public class ChinaCloudPrinter : Printer
 {
-    protected static string Host = "cn.mqtt.bambulab.com";
-
-    public ChinaCloudPrinter(string accessCode, string serial, string userName)
-        : base(Host, accessCode, serial, userName)
+    public ChinaCloudPrinter(
+        string accessToken,
+        string serial,
+        string mqttUserName,
+        string? lanIpAddress = null,
+        string? lanAccessCode = null,
+        PrinterModel? model = null)
+        : base(BambuPrinterOptions.ForCloud(BambuCloudRegion.China, mqttUserName, accessToken, serial, lanIpAddress, lanAccessCode, model))
     {
     }
 }

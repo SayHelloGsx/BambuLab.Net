@@ -1,10 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
-using Gsx.BambuLabPrinter.Users;
-using JetBrains.Annotations;
 using Volo.Abp;
 using Volo.Abp.Domain.Services;
 
@@ -19,30 +15,38 @@ public class BambuLabAccountManager : DomainService
         AccountRepository = accountRepository;
     }
 
-    public virtual async Task<BambuLabAccount> CreateBambuLabAccountAsnyc(
-        [NotNull] BambuLabPrinterUser owner,
-        [NotNull] string account,
-        [NotNull] string password,
-        [NotNull] string userName,
-        BambuLabCloudTypeEnum cloudType)
+    public virtual async Task<BambuLabAccount> CreateAsync(
+        Guid ownerId,
+        string account,
+        BambuLabCloudTypeEnum cloudType,
+        BambuAccountLoginMethod loginMethod,
+        string userName,
+        string? encryptedPassword,
+        string encryptedAccessToken,
+        string? encryptedRefreshToken,
+        DateTime? tokenExpiresAtUtc,
+        CancellationToken cancellationToken = default)
     {
-        Check.NotNull(owner, nameof(owner));
         Check.NotNullOrWhiteSpace(account, nameof(account));
-        Check.NotNullOrWhiteSpace(password, nameof(password));
         Check.NotNullOrWhiteSpace(userName, nameof(userName));
+        Check.NotNullOrWhiteSpace(encryptedAccessToken, nameof(encryptedAccessToken));
 
-        var bambuLabAccount = new BambuLabAccount(GuidGenerator.Create(), owner.Id, account, password, userName, cloudType);
-
-        await CheckAccountExistenceAsync(bambuLabAccount);
-
-        return bambuLabAccount;
-    }
-
-    protected virtual async Task CheckAccountExistenceAsync(BambuLabAccount bambuLabAccount)
-    {
-        if (await AccountRepository.ExistsAsync(bambuLabAccount.Account))
+        if (await AccountRepository.ExistsAsync(account, cloudType, null, cancellationToken))
         {
-            throw new BambuLabAccountAlreadyExistsException(bambuLabAccount.Account);
+            throw new BambuLabAccountAlreadyExistsException(account);
         }
+
+        return new BambuLabAccount(
+            GuidGenerator.Create(),
+            CurrentTenant.Id,
+            ownerId,
+            account.Trim(),
+            cloudType,
+            loginMethod,
+            userName.Trim(),
+            encryptedPassword,
+            encryptedAccessToken,
+            encryptedRefreshToken,
+            tokenExpiresAtUtc);
     }
 }

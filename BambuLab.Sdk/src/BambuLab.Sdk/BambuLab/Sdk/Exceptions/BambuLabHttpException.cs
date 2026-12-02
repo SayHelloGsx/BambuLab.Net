@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace BambuLab.Sdk.Exceptions;
+﻿namespace BambuLab.Sdk.Exceptions;
 
 public class BambuLabHttpException : BambuLabSdkException
 {

@@ -1,0 +1,352 @@
+@page "{id:guid}"
+@model Gsx.BambuLabPrinter.Web.Pages.BambuLabPrinter.Devices.ConsoleModel
+@section styles {
+    <abp-style src="/css/bambulab-console.css" />
+}
+@section scripts {
+    <abp-script src="/Pages/BambuLabPrinter/Devices/console.js" />
+}
+
+<div class="bbl-workspace"
+     id="BambuPrinterConsoleApp"
+     data-device-id="@Model.Id"
+     data-can-control="@Model.CanControl.ToString().ToLowerInvariant()"
+     data-can-files="@Model.CanManageFiles.ToString().ToLowerInvariant()"
+     data-can-camera="@Model.CanViewCamera.ToString().ToLowerInvariant()">
+
+    <div class="bbl-page-header">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <a href="/BambuLabPrinter/Devices" class="text-decoration-none text-muted small">@L["Console:BackToDevices"]</a>
+                <span class="text-muted small">/</span>
+                <span class="bbl-tabular small text-muted">@Model.Device.Serial</span>
+            </div>
+            <h1 class="bbl-page-title d-flex align-items-center gap-2">
+                <span id="ConsoleDeviceName">@Model.Device.Name</span>
+                <span class="bbl-pill" id="ConsoleSessionBadge">@L["Common:Loading"]</span>
+            </h1>
+            <p class="bbl-page-subtitle bbl-tabular" id="ConsoleMetaLine">
+                @L["Console:InitialMetaLine", Model.Device.ProductName]
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            @if (Model.CanControl)
+            {
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="BtnConnectMqtt">@L["Console:BtnConnect"]</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="BtnDisconnectMqtt">@L["Console:BtnDisconnect"]</button>
+                <button type="button" class="btn bbl-btn-primary btn-sm" id="BtnForceRefresh">@L["Console:BtnSyncState"]</button>
+            }
+        </div>
+    </div>
+
+    <div class="alert alert-secondary d-none mb-3" id="PrinterOfflineBanner"></div>
+
+    <div class="alert alert-warning d-none mb-3" id="AuthControlBanner">
+        <strong>@L["Console:AuthBannerTitle"]</strong>@L["Console:AuthBannerBody"]
+    </div>
+
+    <div class="alert alert-danger d-none mb-3" id="HmsAlertBanner"></div>
+
+    <div class="row g-3">
+        <div class="col-lg-7 d-flex flex-column gap-3">
+            <div class="bbl-panel">
+                <div class="bbl-panel-header">
+                    <h2 class="bbl-panel-title">@L["Console:PanelCameraTitle"]</h2>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (Model.CanControl)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnToggleLight">@L["Console:BtnToggleLightPrefix"] (<span id="LabelLightState">--</span>)</button>
+                        }
+                        @if (Model.CanViewCamera)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnRefreshSnapshot">@L["Console:BtnCaptureSnapshot"]</button>
+                            <div class="form-check form-switch mb-0 ms-1">
+                                <input class="form-check-input" type="checkbox" id="ToggleAutoCamera" />
+                                <label class="form-check-label small" for="ToggleAutoCamera">@L["Console:SwitchAutoRefresh"]</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="bbl-camera-frame" id="CameraViewport">
+                    <span id="CameraPlaceholderText">@L["Console:CameraPlaceholder"]</span>
+                    <img id="CameraSnapshotImg" class="d-none" alt="Chamber Snapshot" />
+                </div>
+                <div class="mt-2 small bbl-tabular text-muted d-none" id="RtspsInfoBar"></div>
+            </div>
+
+            <div class="bbl-panel">
+                <div class="bbl-panel-header">
+                    <h2 class="bbl-panel-title">@L["Console:PanelPrintJobTitle"]</h2>
+                    <span class="bbl-pill bbl-tabular" id="BadgeStage">IDLE</span>
+                </div>
+
+                <div class="row g-3 align-items-center mb-3">
+                    <div class="col-md-6">
+                        <div class="small text-muted">@L["Console:LabelCurrentJobFile"]</div>
+                        <div class="fw-semibold text-truncate bbl-tabular" id="JobFileName">@L["Console:NoActivePrintJob"]</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="small text-muted">@L["Console:LabelLayerProgress"]</div>
+                        <div class="fw-semibold bbl-tabular" id="JobLayers">0 / 0</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="small text-muted">@L["Console:LabelRemainingTime"]</div>
+                        <div class="fw-semibold bbl-tabular" id="JobRemaining">--</div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span id="JobGcodeStateLabel" class="fw-semibold">UNKNOWN</span>
+                        <span id="JobPercentLabel" class="bbl-tabular">0%</span>
+                    </div>
+                    <div class="bbl-progress-track">
+                        <div class="bbl-progress-fill" id="JobProgressBar" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                @if (Model.CanControl)
+                {
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnPausePrint">@L["Console:BtnPausePrint"]</button>
+                            <button type="button" class="btn btn-sm bbl-btn-primary" id="BtnResumePrint">@L["Console:BtnResumePrint"]</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="BtnStopPrint">@L["Console:BtnStopPrint"]</button>
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="BtnOpenSkipModal">@L["Console:BtnSkipObjects"]</button>
+                        </div>
+                        <div class="btn-group btn-group-sm bbl-speed-group" role="group" id="SpeedLevelGroup">
+                            <button type="button" class="btn btn-outline-secondary" data-speed="1">@L["Console:SpeedSilent"]</button>
+                            <button type="button" class="btn btn-outline-secondary" data-speed="2">@L["Console:SpeedStandard"]</button>
+                            <button type="button" class="btn btn-outline-secondary" data-speed="3">@L["Console:SpeedSport"]</button>
+                            <button type="button" class="btn btn-outline-secondary" data-speed="4">@L["Console:SpeedLudicrous"]</button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (Model.CanManageFiles)
+            {
+                <div class="bbl-panel">
+                    <div class="bbl-panel-header">
+                        <h2 class="bbl-panel-title">@L["Console:PanelFtpTitle"]</h2>
+                        <div class="d-flex gap-2">
+                            <select class="form-select form-select-sm bbl-tabular" id="SelectFtpDir" style="width:auto;">
+                                <option value="/">@L["Console:FtpRootDir"]</option>
+                                <option value="/cache">/cache</option>
+                                <option value="/timelapse">/timelapse</option>
+                            </select>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnLoadFtpFiles">@L["Console:BtnReadDir"]</button>
+                            <label class="btn btn-sm bbl-btn-primary mb-0">
+                                @L["Console:BtnUploadSlice"]
+                                <input type="file" id="InputUploadPrintFile" accept=".3mf,.gcode" hidden />
+                            </label>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>@L["Console:ColFileName"]</th>
+                                    <th>@L["Console:ColFileSize"]</th>
+                                    <th>@L["Console:ColModifiedTime"]</th>
+                                    <th class="text-end">@L["Common:Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody id="FtpFilesBody">
+                                <tr><td colspan="4" class="text-muted small py-3">@L["Console:FtpInitialHint"]</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="col-lg-5 d-flex flex-column gap-3">
+            <div class="bbl-panel">
+                <div class="bbl-panel-header">
+                    <h2 class="bbl-panel-title">@L["Console:PanelThermalTitle"]</h2>
+                    <span class="small text-muted" id="DoorAndSdStatus">@L["Console:DoorAndSdFormat", "--", "--"]</span>
+                </div>
+
+                <div class="d-flex flex-column gap-2 mb-3">
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light">
+                        <div>
+                            <div class="small text-muted">@L["Console:LabelNozzleTemp"]</div>
+                            <div class="fw-semibold bbl-tabular"><span id="ValNozzleCur">--</span> °C / @L["Console:LabelTargetShort"] <span id="ValNozzleTar">0</span> °C</div>
+                        </div>
+                        @if (Model.CanControl)
+                        {
+                            <div class="input-group input-group-sm" style="width: 145px;">
+                                <input type="number" class="form-control bbl-tabular" id="InputNozzleTemp" min="0" max="320" value="220" />
+                                <button class="btn btn-outline-secondary" type="button" data-temp-target="Nozzle">@L["Common:Set"]</button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light">
+                        <div>
+                            <div class="small text-muted">@L["Console:LabelBedTemp"]</div>
+                            <div class="fw-semibold bbl-tabular"><span id="ValBedCur">--</span> °C / @L["Console:LabelTargetShort"] <span id="ValBedTar">0</span> °C</div>
+                        </div>
+                        @if (Model.CanControl)
+                        {
+                            <div class="input-group input-group-sm" style="width: 145px;">
+                                <input type="number" class="form-control bbl-tabular" id="InputBedTemp" min="0" max="120" value="60" />
+                                <button class="btn btn-outline-secondary" type="button" data-temp-target="Bed">@L["Common:Set"]</button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light">
+                        <div>
+                            <div class="small text-muted">@L["Console:LabelChamberTemp"]</div>
+                            <div class="fw-semibold bbl-tabular"><span id="ValChamberCur">--</span> °C</div>
+                        </div>
+                        @if (Model.CanControl)
+                        {
+                            <div class="input-group input-group-sm" style="width: 145px;">
+                                <input type="number" class="form-control bbl-tabular" id="InputChamberTemp" min="0" max="65" value="45" />
+                                <button class="btn btn-outline-secondary" type="button" data-temp-target="Chamber">@L["Common:Set"]</button>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="row g-2 text-center small">
+                    <div class="col-3 border rounded py-2">
+                        <div class="text-muted">@L["Console:LabelPartFan"]</div>
+                        <div class="fw-semibold bbl-tabular" id="FanPart">0%</div>
+                    </div>
+                    <div class="col-3 border rounded py-2">
+                        <div class="text-muted">@L["Console:LabelAuxFan"]</div>
+                        <div class="fw-semibold bbl-tabular" id="FanAux">0%</div>
+                    </div>
+                    <div class="col-3 border rounded py-2">
+                        <div class="text-muted">@L["Console:LabelChamberFan"]</div>
+                        <div class="fw-semibold bbl-tabular" id="FanChamber">0%</div>
+                    </div>
+                    <div class="col-3 border rounded py-2">
+                        <div class="text-muted">@L["Console:LabelHeatbreakFan"]</div>
+                        <div class="fw-semibold bbl-tabular" id="FanHeatbreak">0%</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bbl-panel">
+                <div class="bbl-panel-header">
+                    <h2 class="bbl-panel-title">@L["Console:PanelAmsTitle"]</h2>
+                    @if (Model.CanControl)
+                    {
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnUnloadFilament">@L["Console:BtnUnloadFilament"]</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnResumeFilament">@L["Console:BtnResumeFilament"]</button>
+                        </div>
+                    }
+                </div>
+                <div id="AmsUnitsContainer" class="d-flex flex-column gap-3">
+                    <div class="text-muted small">@L["Console:AmsEmptyHint"]</div>
+                </div>
+            </div>
+
+            @if (Model.CanControl)
+            {
+                <div class="bbl-panel">
+                    <div class="bbl-panel-header">
+                        <h2 class="bbl-panel-title">@L["Console:PanelMotionTitle"]</h2>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnHomeAll">@L["Console:BtnHomeAll"]</button>
+                    </div>
+
+                    <div class="d-flex justify-content-around align-items-center mb-3">
+                        <div class="bbl-jog-grid">
+                            <div></div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-axis="Y" data-delta="10">Y+</button>
+                            <div></div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-axis="X" data-delta="-10">X-</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnHomeCenter">@L["Console:BtnHomeShort"]</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-axis="X" data-delta="10">X+</button>
+                            <div></div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-axis="Y" data-delta="-10">Y-</button>
+                            <div></div>
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-axis="Z" data-delta="-5">@L["Console:BtnBedUp"]</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-axis="Z" data-delta="5">@L["Console:BtnBedDown"]</button>
+                        </div>
+                    </div>
+
+                    <form id="GcodeSendForm" class="input-group input-group-sm">
+                        <input type="text" class="form-control bbl-tabular" id="InputRawGcode" placeholder="@L["Console:PlaceholderRawGcode"]" required />
+                        <button class="btn btn-outline-secondary" type="submit">@L["Console:BtnSendGcode"]</button>
+                    </form>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="StartPrintModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="StartPrintForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">@L["Console:StartModalTitle"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">@L["Console:LabelTargetSliceFile"]</label>
+                        <input type="text" class="form-control bbl-tabular" id="PrintFileName" readonly />
+                    </div>
+                    <div id="PlatePreviewArea" class="mb-3 d-none"></div>
+                    <div class="mb-3">
+                        <label class="form-label">@L["Console:LabelPlateNumber"]</label>
+                        <input type="number" class="form-control bbl-tabular" id="PrintPlateNumber" min="1" max="32" value="1" />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6 form-check ms-2">
+                            <input class="form-check-input" type="checkbox" id="PrintUseAms" checked />
+                            <label class="form-check-label" for="PrintUseAms">@L["Console:CheckUseAms"]</label>
+                        </div>
+                        <div class="col-6 form-check ms-2">
+                            <input class="form-check-input" type="checkbox" id="PrintBedLeveling" checked />
+                            <label class="form-check-label" for="PrintBedLeveling">@L["Console:CheckBedLeveling"]</label>
+                        </div>
+                        <div class="col-6 form-check ms-2">
+                            <input class="form-check-input" type="checkbox" id="PrintFlowCali" />
+                            <label class="form-check-label" for="PrintFlowCali">@L["Console:CheckFlowCali"]</label>
+                        </div>
+                        <div class="col-6 form-check ms-2">
+                            <input class="form-check-input" type="checkbox" id="PrintTimelapse" />
+                            <label class="form-check-label" for="PrintTimelapse">@L["Console:CheckTimelapse"]</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn bbl-btn-primary">@L["Console:BtnStartPrintNow"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="SkipObjectsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="SkipObjectsForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">@L["Console:SkipModalTitle"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label">@L["Console:LabelSkipObjectIds"]</label>
+                    <input type="text" class="form-control bbl-tabular" id="InputSkipObjectIds" placeholder="@L["Console:PlaceholderSkipObjectIds"]" required />
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn btn-warning">@L["Console:BtnConfirmSkip"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

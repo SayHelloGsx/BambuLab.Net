@@ -1,44 +1,38 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Collections.Generic;
 
 namespace BambuLab.Sdk;
 
 public class AMS
 {
-    /// <summary>
-    /// Represents the Bambulab's AMS (Automated Material System) system.
-    /// </summary>
-    public Dictionary<int, FilamentTray> FilamentTrays { get; private set; }
+    public int Id { get; }
+    public Dictionary<int, FilamentTray> FilamentTrays { get; }
+    public string Humidity { get; }
+    public int? HumidityRawPercent { get; }
+    public float Temperature { get; }
+    public int RemainingDryingMinutes { get; }
 
-    public string Humidity { get; private set; }
-    public float Temperature { get; private set; }
-
-    public AMS(string humidity, float temperature)
+    public AMS(int id, string humidity, float temperature, int? humidityRawPercent = null, int remainingDryingMinutes = 0)
     {
+        Id = id;
         FilamentTrays = new Dictionary<int, FilamentTray>();
-        Humidity = humidity;
+        Humidity = humidity ?? string.Empty;
+        HumidityRawPercent = humidityRawPercent;
         Temperature = temperature;
+        RemainingDryingMinutes = remainingDryingMinutes;
     }
 
-    /// <summary>
-    /// Set the filament tray at the given index. Will overwrite any existing tray at the given index.
-    /// </summary>
-    /// <param name="filamentTray">Description of the filament tray</param>
-    /// <param name="trayIndex">Tray index</param>
+    public AMS(string humidity, float temperature)
+        : this(0, humidity, temperature)
+    {
+    }
+
     public void SetFilamentTray(FilamentTray filamentTray, int trayIndex)
     {
         FilamentTrays[trayIndex] = filamentTray;
     }
 
-    /// <summary>
-    /// Get the filament tray at the given index. If no tray exists at the index, return null.
-    /// </summary>
-    /// <param name="trayIndex">Tray index of the filament tray</param>
-    /// <returns>Filament tray at the given index</returns>
-    public FilamentTray GetFilamentTray(int trayIndex)
+    public FilamentTray? GetFilamentTray(int trayIndex)
     {
-        FilamentTrays.TryGetValue(trayIndex, out var filamentTray);
-        return filamentTray;
+        return FilamentTrays.TryGetValue(trayIndex, out var filamentTray) ? filamentTray : null;
     }
 }

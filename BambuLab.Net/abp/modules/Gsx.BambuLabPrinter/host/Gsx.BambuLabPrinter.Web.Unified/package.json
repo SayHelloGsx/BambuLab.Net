@@ -1,8 +1,8 @@
 {
   "version": "1.0.0",
-  "name": "my-app",
+  "name": "bambulab-printer-unified",
   "private": true,
   "dependencies": {
-    "@abp/aspnetcore.mvc.ui.theme.basic": "~8.2.0"
+    "@abp/aspnetcore.mvc.ui.theme.basic": "~10.6.0"
   }
 }

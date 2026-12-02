@@ -1,13 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace BambuLab.Sdk;
 
-namespace BambuLab.Sdk;
-
+/// <summary>
+/// Bambu Lab printer speed levels matching MQTT 'print_speed' / 'spd_lvl' values ("1".."4").
+/// </summary>
 public enum PrintSpeedEnum
 {
-    Low = 0,
-    Standard = 1,
-    Sport = 2,
-    Super = 3
+    Silent = 1,
+    Standard = 2,
+    Sport = 3,
+    Ludicrous = 4
 }

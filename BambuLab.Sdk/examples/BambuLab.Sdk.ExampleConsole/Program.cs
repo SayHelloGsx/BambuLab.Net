@@ -1,65 +1,47 @@
-﻿using BambuLab.Sdk;
-using BambuLab.Sdk.Http;
+﻿using BambuLab.Sdk.Http;
 
-namespace BambuLab.Sdk.ExampleConsole
+namespace BambuLab.Sdk.ExampleConsole;
+
+internal class Program
 {
-    internal class Program
+    static async Task Main(string[] args)
     {
-        static async Task Main(string[] args)
+        using var chinaCloud = new ChinaBambuLabCloudRequester();
+        var loginResult = await chinaCloud.LoginWithPasswordAsync("example@email.com", "password");
+
+        if (loginResult.Status == BambuCloudLoginStatus.VerificationCodeRequired)
         {
-            var chinaCloud = new ChinaBambuLabCloudRequester();
-            await chinaCloud.LoginAsync("***", "***");
-            var device = await chinaCloud.GetDeviceListAsync();
-
-            var SERIAL = device.GetDevId(0);
-            var ACCESS_CODE = chinaCloud.AccessToken;
-
-            var printer = new ChinaCloudPrinter(ACCESS_CODE, SERIAL, chinaCloud.UserName);
-            await printer.ConnectAsync();
-            await Task.Delay(5000);
-            await Console.Out.WriteLineAsync((await printer.GetPrinterStateAsync()).ToString());
-            await Console.Out.WriteLineAsync((await printer.GetCurrentStateAsync()).ToString());
-
-            await Console.Out.WriteLineAsync((await printer.GetBedTemperature()).ToString());
-            await Console.Out.WriteLineAsync((await printer.GetNozzleTemperatureAsync()).ToString());
-
-            while (true)
-            {
-                var key = Console.ReadKey();
-                if (key.KeyChar == 'w')
-                {
-                    await printer.TurnLightOffAsync();
-                    //await printer.HomePrinterAsync();
-                }
-
-                if (key.KeyChar == 's')
-                {
-                    await printer.TurnLightOnAsync();
-                    //await printer.HomePrinterAsync();
-                }
-
-                if (key.KeyChar == 'h')
-                {
-                    await printer.HomePrinterAsync();
-                }
-
-                if (key.KeyChar == '1')
-                {
-                    await printer.SetPrintSpeedAsync(PrintSpeedEnum.Sport);
-                }
-
-                if (key.KeyChar == '2')
-                {
-                    //await printer.UnloadFilamentSpoolAsync();
-                }
-
-                if (key.KeyChar == 'z')
-                {
-                    break;
-                }
-            }
-
-            await printer.DisconnectAsync();
+            Console.Write("Enter email verification code: ");
+            var code = Console.ReadLine() ?? string.Empty;
+            loginResult = await chinaCloud.LoginWithEmailCodeAsync("example@email.com", code);
         }
+        else if (loginResult.Status == BambuCloudLoginStatus.TwoFactorRequired)
+        {
+            Console.Write("Enter 2FA TOTP code: ");
+            var tfaCode = Console.ReadLine() ?? string.Empty;
+            loginResult = await chinaCloud.LoginWithTfaCodeAsync(loginResult.TfaKey!, tfaCode);
+        }
+
+        if (!loginResult.IsSuccess)
+        {
+            Console.WriteLine($"Login failed: {loginResult.ErrorMessage}");
+            return;
+        }
+
+        var devices = await chinaCloud.GetBoundDevicesAsync();
+        if (devices.Count == 0)
+        {
+            Console.WriteLine("No bound Bambu Lab printers found.");
+            return;
+        }
+
+        var target = devices[0];
+        await using var printer = new ChinaCloudPrinter(chinaCloud.AccessToken!, target.DevId, chinaCloud.UserName);
+        await printer.ConnectAsync();
+        await Task.Delay(3000);
+
+        var state = printer.CurrentState;
+        Console.WriteLine($"Model: {state.Info.Model} | State: {state.PrintJob.GcodeState} ({state.PrintJob.CurrentStage})");
+        Console.WriteLine($"Bed: {state.Temperatures.BedTemp}°C | Nozzle: {state.Temperatures.NozzleTemp}°C");
     }
 }

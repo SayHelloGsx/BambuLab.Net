@@ -1,49 +1,67 @@
 ﻿using System;
+using System.Buffers;
 using System.Collections.Generic;
-using System.Net.Security;
 using System.Security.Authentication;
-using System.Threading.Tasks;
-using System.Text;
 using System.Text.Json;
-using MQTTnet;
-using MQTTnet.Client;
-using MQTTnet.Extensions.ManagedClient;
-using System.Linq;
-using System.IO;
-using System.Collections;
-using System.Text.Json.Serialization;
-using System.Xml.Linq;
-using BambuLab.Sdk;
+using System.Threading;
+using System.Threading.Tasks;
 using BambuLab.Sdk.Exceptions;
 using BambuLab.Sdk.Json;
+using BambuLab.Sdk.Logging;
+using BambuLab.Sdk.Models;
+using MQTTnet;
 
 namespace BambuLab.Sdk.Mqtt;
 
-public class BambuLabMqttClient
+public class BambuLabMqttClient : IAsyncDisposable
 {
+    private static readonly TimeSpan ThrottledPushAllCooldown = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan WatchdogTickInterval = TimeSpan.FromSeconds(5);
+
+    private readonly IBambuSdkLogger _logger;
+    private readonly BambuStateReducer _reducer;
+    private CancellationTokenSource? _reconnectCts;
+    private CancellationTokenSource? _watchdogCts;
+    private volatile TaskCompletionSource<bool>? _firstReportTcs;
+    private volatile bool _intentionalDisconnect;
+    private long _lastMessageTicksUtc;
+    private DateTimeOffset _lastPushAllUtc = DateTimeOffset.MinValue;
+
     protected virtual string Hostname { get; }
     protected virtual string Access { get; }
     protected virtual string Username { get; }
     protected virtual string PrinterSerial { get; }
     protected virtual int Port { get; }
-    protected virtual int Timeout { get; }
+    protected virtual int TimeoutSeconds { get; }
+    protected virtual int WatchdogOfflineTimeoutSeconds { get; }
+    protected virtual bool AutoReconnect { get; }
     protected virtual IMqttClient Client { get; }
     protected virtual MqttClientOptions Options { get; }
-    protected virtual Dictionary<int, AMS> Ams { get; }
     protected virtual string CommandTopic { get; }
-    protected virtual Dictionary<string, string> Data { get; }
-    protected virtual int LastUpdate { get; set; }
-    protected virtual IJsonSerializer JsonSerializer => new DefaultJsonSerializer();
+    protected virtual string ReportTopic { get; }
+    protected virtual IJsonSerializer JsonSerializer => DefaultSerializer;
 
-    protected const int PrinterTimeout = 10;
+    private static readonly IJsonSerializer DefaultSerializer = new DefaultJsonSerializer();
 
-    protected Dictionary<string, Func<string, string, Task>> SubscriptionKeyMap { get; } = new Dictionary<string, Func<string, string, Task>>();
+    public event Func<PrinterStateSnapshot, Task>? OnStateSnapshotUpdatedAsync;
+    public event Func<bool, Task>? OnConnectionStateChangedAsync;
+    public event Func<bool, Task>? OnPrinterOnlineStateChangedAsync;
+    public event Func<Task>? OnDisconnectedAsync;
 
-    public event Func<Dictionary<string, string>, Task> OnDataUpdatedAsync;
+    public virtual bool IsConnected => Client.IsConnected;
 
-    public event Func<Task> OnDisconnectedAsync;
+    public virtual bool IsPrinterOnline => IsConnected && _reducer.Snapshot.Info.IsOnline;
 
-    public bool IsConnected => Client.IsConnected;
+    public DateTimeOffset? LastMessageReceivedUtc
+    {
+        get
+        {
+            var ticks = Interlocked.Read(ref _lastMessageTicksUtc);
+            return ticks > 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
+        }
+    }
+
+    public PrinterStateSnapshot CurrentSnapshot => _reducer.Snapshot;
 
     public BambuLabMqttClient(
         string hostname,
@@ -51,268 +69,418 @@ public class BambuLabMqttClient
         string printerSerial,
         string username,
         int port = 8883,
-        int timeout = 60)
+        int timeout = 60,
+        bool autoReconnect = true,
+        PrinterModel? knownModel = null,
+        IBambuSdkLogger? logger = null,
+        int watchdogOfflineTimeoutSeconds = 60)
     {
         Hostname = hostname;
         Access = access;
         Username = username;
         PrinterSerial = printerSerial;
         Port = port;
-        Timeout = timeout;
-        LastUpdate = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        Data = new Dictionary<string, string>();
-        Ams = new Dictionary<int, AMS>();
-        CommandTopic = $"device/{printerSerial}/request";
+        TimeoutSeconds = timeout;
+        WatchdogOfflineTimeoutSeconds = Math.Max(10, watchdogOfflineTimeoutSeconds);
+        AutoReconnect = autoReconnect;
+        _logger = logger ?? NullBambuSdkLogger.Instance;
+        _reducer = new BambuStateReducer(printerSerial, knownModel);
 
-        var factory = new MqttFactory();
+        CommandTopic = $"device/{printerSerial}/request";
+        ReportTopic = $"device/{printerSerial}/report";
+
+        var factory = new MqttClientFactory();
         Client = factory.CreateMqttClient();
 
+        // Align with ha-bambulab: MQTT v3.1.1 + clean_session=True, and cap local LAN connections to TLS 1.2
+        // because P2S/local firmwares can stall on TLS 1.3 ClientHello.
+        var isLocalLan = string.Equals(username, "bblp", StringComparison.OrdinalIgnoreCase);
         Options = new MqttClientOptionsBuilder()
-            .WithClientId(Guid.NewGuid().ToString())
+            .WithClientId($"ha-bambulab-net-{Guid.NewGuid():N}")
+            .WithProtocolVersion(MQTTnet.Formatter.MqttProtocolVersion.V311)
+            .WithCleanSession()
             .WithCredentials(username, access)
             .WithTcpServer(hostname, port)
+            .WithTimeout(TimeSpan.FromSeconds(Math.Max(5, timeout)))
+            .WithKeepAlivePeriod(TimeSpan.FromSeconds(30))
             .WithTlsOptions(new MqttClientTlsOptions
             {
                 UseTls = true,
-                SslProtocol = SslProtocols.Tls12,
-                CertificateValidationHandler = context => true,
+                SslProtocol = isLocalLan ? SslProtocols.Tls12 : (SslProtocols.Tls12 | SslProtocols.Tls13),
+                CertificateValidationHandler = _ => true
             })
             .Build();
 
-        Client.ConnectedAsync += OnConnectAsync;
-        Client.ApplicationMessageReceivedAsync += OnMessageReceivedAsync;
-        Client.DisconnectedAsync += OnDisconnectedAsnyc;
+        Client.ConnectedAsync += HandleConnectedAsync;
+        Client.ApplicationMessageReceivedAsync += HandleMessageReceivedAsync;
+        Client.DisconnectedAsync += HandleDisconnectedAsync;
     }
 
-    protected virtual async Task OnDisconnectedAsnyc(MqttClientDisconnectedEventArgs args)
+    public virtual async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
-        if (null != OnDisconnectedAsync)
-        {
-            await OnDisconnectedAsync.Invoke();
-        }
-    }
+        _intentionalDisconnect = false;
+        _reconnectCts?.Cancel();
+        _reconnectCts?.Dispose();
+        _reconnectCts = new CancellationTokenSource();
 
-    public virtual async Task ConnectAsync()
-    {
-        await Client.ConnectAsync(Options);
-    }
-
-    public virtual async Task DisconnectAsync()
-    {
-        await Client.DisconnectAsync();
-    }
-
-    public virtual async Task GetAmsFilamentAsync()
-    {
-        var amsInfo = await FindAsync("ams", "{}");
-        var amsData = await JsonSerializer.DeserializeAsync<Dictionary<string, object>>(amsInfo.ToString());
-
-        if (amsData == null || amsData.TryGetValue("ams_exist_bits", out var amsExistBits) && amsExistBits.ToString() == "0")
-        {
-            return;
-        }
-
-        var amsDataStream = new MemoryStream(Encoding.UTF8.GetBytes(amsData["ams"].ToString()));
-        var amsUnits = await System.Text.Json.JsonSerializer.DeserializeAsync<List<Dictionary<string, object>>>(amsDataStream);
-        amsDataStream.Close();
-
-        if (amsUnits == null || amsUnits.Count <= 0)
-        {
-            return;
-        }
-
-        foreach (var amsUnit in amsUnits)
-        {
-            amsUnit.TryGetValue("humidity", out var humidityObject);
-            var humidity = humidityObject?.ToString();
-
-            amsUnit.TryGetValue("temp", out var temperatureObject);
-            var temperature = temperatureObject == null ? 0.0f : Convert.ToSingle(temperatureObject);
-
-            amsUnit.TryGetValue("id", out var idObject);
-            var id = idObject == null ? 0 : Convert.ToInt32(idObject);
-
-            var ams = new AMS(humidity?.ToString(), temperature);
-
-            if (amsUnit.TryGetValue("tray", out var traysObj) && traysObj is List<Dictionary<string, object>> trays)
-            {
-                foreach (var tray in trays)
-                {
-                    tray.TryGetValue("id", out var trayIdObject);
-                    var trayId = Convert.ToInt32(trayIdObject);
-                    var filamentTray = FilamentTray.FromDictionary(tray);
-
-                    ams.SetFilamentTray(filamentTray, trayId);
-                }
-            }
-
-            Ams[id] = ams;
-        }
-    }
-
-    public virtual async Task<bool> SendGcodeLineAsync(string gcodeCommand)
-    {
-        return await PublishCommandAsync(new Dictionary<string, object>
-        {
-            { "print", new Dictionary<string, string> { { "sequence_id", "0" }, { "command", "gcode_line" }, { "param", gcodeCommand } } }
-        });
-    }
-
-    public virtual async Task<bool> PublishCommandAsync(string payload)
-    {
         if (!Client.IsConnected)
         {
-            throw new BambuLabMQTTException(ErrorCodes.MQTTClient.ClientIsNotConnected);
+            await Client.ConnectAsync(Options, cancellationToken);
         }
-
-        var result = await Client.PublishStringAsync(CommandTopic, payload);
-        return result.IsSuccess;
     }
 
-    public virtual async Task<bool> PublishCommandAsync(string payload, params object[] args)
+    public virtual async Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
-        if (!Client.IsConnected)
+        _intentionalDisconnect = true;
+        _reconnectCts?.Cancel();
+        StopWatchdog();
+
+        if (Client.IsConnected)
         {
-            throw new BambuLabMQTTException(ErrorCodes.MQTTClient.ClientIsNotConnected);
+            await Client.DisconnectAsync(new MqttClientDisconnectOptionsBuilder().WithReason(MqttClientDisconnectOptionsReason.NormalDisconnection).Build(), cancellationToken);
         }
-
-        var command = string.Format(payload, args);
-        var result = await Client.PublishStringAsync(CommandTopic, command);
-        return result.IsSuccess;
     }
 
-    public virtual async Task<bool> PublishCommandAsync(Dictionary<string, object> payload)
+    public virtual async Task<bool> WaitForFirstReportAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        if (!Client.IsConnected)
+        if (IsPrinterOnline)
         {
-            throw new BambuLabMQTTException(ErrorCodes.MQTTClient.ClientIsNotConnected);
+            return true;
         }
 
-        var json = await JsonSerializer.SerializeAsync(payload);
-        var result = await Client.PublishStringAsync(CommandTopic, json);
-        return result.IsSuccess;
-    }
-
-    public virtual async Task<T> GetAsync<T>(string key)
-    {
-        await ManualUpdateAsync();
-
-        if (!Data.TryGetValue(key, out var value))
+        var tcs = _firstReportTcs;
+        if (tcs == null || !IsConnected || timeout <= TimeSpan.Zero)
         {
-            throw new BambuLabMQTTException(ErrorCodes.MQTTClient.CannotFindKeyFromData).WithData("KeyName", key);
+            return IsPrinterOnline;
         }
 
-        return await ParseAsync<T>(value);
-    }
-
-    public virtual async Task<T> FindAsync<T>(string key, T defaultValue = default)
-    {
-        await ManualUpdateAsync();
-
-        if (!Data.TryGetValue(key, out var value))
+        var completed = await Task.WhenAny(tcs.Task, Task.Delay(timeout, cancellationToken));
+        if (completed != tcs.Task && cancellationToken.IsCancellationRequested)
         {
-            return defaultValue;
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
-        return await ParseAsync<T>(value);
+        return IsPrinterOnline;
     }
 
-    public virtual BambuLabMqttClient SubscribeData(string key, Func<string, string, Task> func)
+    /// <summary>
+    /// Requests a full state push ('pushall' + 'get_version') with built-in cooldown protection for P1/A1 controllers.
+    /// </summary>
+    public virtual async Task<bool> RequestFullRefreshAsync(bool force = false, CancellationToken cancellationToken = default)
     {
-        SubscriptionKeyMap.Add(key, func);
-        return this;
-    }
-
-    public virtual BambuLabMqttClient RegisterDataUpdatedEvent(Func<Dictionary<string, string>, Task> func)
-    {
-        OnDataUpdatedAsync += func;
-        return this;
-    }
-
-    protected virtual async Task<bool> ManualUpdateAsync()
-    {
-        if (LastUpdate + PrinterTimeout < (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+        if (!IsConnected)
         {
             return false;
         }
 
-        return await PublishCommandAsync(new Dictionary<string, object> { { "pushing", new Dictionary<string, string> { { "command", "pushall" } } } });
+        var now = DateTimeOffset.UtcNow;
+        var throttleRequired = _reducer.Snapshot.Info.Capabilities.RequiresPushAllThrottle;
+        if (!force && throttleRequired && now - _lastPushAllUtc < ThrottledPushAllCooldown)
+        {
+            return true;
+        }
+
+        _lastPushAllUtc = now;
+
+        var versionSent = await PublishRawAsync(Commands.BuildGetVersion(0), cancellationToken);
+        var pushAllSent = await PublishRawAsync(Commands.BuildPushAll(0), cancellationToken);
+        return versionSent && pushAllSent;
     }
 
-
-    protected virtual async Task<T> ParseAsync<T>(string value)
+    public virtual async Task<bool> SendGcodeLineAsync(string gcodeCommand, CancellationToken cancellationToken = default)
     {
-        var isNullableType = null != Nullable.GetUnderlyingType(typeof(T));
-
-        if ((isNullableType || typeof(T).IsClass) && value.Equals("null", StringComparison.OrdinalIgnoreCase))
+        var payload = new Dictionary<string, object>
         {
-            return default;
-        }
-
-        Type targetType = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
-
-        if (targetType.IsEnum)
-        {
-            var enumValue = Enum.Parse(typeof(T), value);
-            return (T)enumValue;
-        }
-
-        return targetType switch
-        {
-            Type t when t == typeof(string) => (T)(object)value,
-            Type t when t == typeof(int) && int.TryParse(value, out int intValue) => (T)(object)intValue,
-            Type t when t == typeof(uint) && uint.TryParse(value, out uint uintValue) => (T)(object)uintValue,
-            Type t when t == typeof(long) && long.TryParse(value, out long longValue) => (T)(object)longValue,
-            Type t when t == typeof(ulong) && ulong.TryParse(value, out ulong ulongValue) => (T)(object)ulongValue,
-            Type t when t == typeof(short) && short.TryParse(value, out short shortValue) => (T)(object)shortValue,
-            Type t when t == typeof(ushort) && ushort.TryParse(value, out ushort ushortValue) => (T)(object)ushortValue,
-            Type t when t == typeof(byte) && byte.TryParse(value, out byte byteValue) => (T)(object)byteValue,
-            Type t when t == typeof(sbyte) && sbyte.TryParse(value, out sbyte sbyteValue) => (T)(object)sbyteValue,
-            Type t when t == typeof(float) && float.TryParse(value, out float floatValue) => (T)(object)floatValue,
-            Type t when t == typeof(double) && double.TryParse(value, out double doubleValue) => (T)(object)doubleValue,
-            Type t when t == typeof(decimal) && decimal.TryParse(value, out decimal decimalValue) => (T)(object)decimalValue,
-            Type t when t == typeof(bool) && bool.TryParse(value, out bool boolValue) => (T)(object)boolValue,
-            Type t when t == typeof(char) && char.TryParse(value, out char charValue) => (T)(object)charValue,
-            _ => await JsonSerializer.DeserializeAsync<T>(value)
+            ["print"] = new Dictionary<string, object>
+            {
+                ["sequence_id"] = "0",
+                ["command"] = "gcode_line",
+                ["param"] = gcodeCommand
+            }
         };
+
+        return await PublishCommandAsync(payload, cancellationToken);
     }
 
-    protected virtual async Task OnConnectAsync(MqttClientConnectedEventArgs e)
+    public virtual async Task<bool> PublishCommandAsync(string payload, CancellationToken cancellationToken = default)
     {
-        await Client.SubscribeAsync(new MqttTopicFilterBuilder().WithTopic($"device/{PrinterSerial}/report").Build());
+        return await PublishRawAsync(payload, cancellationToken);
     }
 
-    protected virtual async Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
+    public virtual async Task<bool> PublishCommandAsync(Dictionary<string, object> payload, CancellationToken cancellationToken = default)
     {
-        var message = e.ApplicationMessage;
-        var payload = message.PayloadSegment.ToArray();
+        var json = await JsonSerializer.SerializeAsync(payload, camelCase: false);
+        return await PublishRawAsync(json, cancellationToken);
+    }
 
-        if (payload == null || payload.Length == 0)
+    protected virtual async Task<bool> PublishRawAsync(string jsonPayload, CancellationToken cancellationToken)
+    {
+        if (!IsConnected)
+        {
+            throw new BambuLabMQTTException(ErrorCodes.MQTTClient.ClientIsNotConnected, "MQTT client is not connected to the printer.");
+        }
+
+        var message = new MqttApplicationMessageBuilder()
+            .WithTopic(CommandTopic)
+            .WithPayload(jsonPayload)
+            .Build();
+
+        var result = await Client.PublishAsync(message, cancellationToken);
+        return result.IsSuccess;
+    }
+
+    protected virtual async Task HandleConnectedAsync(MqttClientConnectedEventArgs e)
+    {
+        _logger.Info($"Connected to Bambu MQTT broker {Hostname}:{Port} for printer {PrinterSerial} (awaiting printer report).");
+        _reducer.SetOnline(false);
+        _firstReportTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await Client.SubscribeAsync(new MqttTopicFilterBuilder().WithTopic(ReportTopic).Build());
+        await RequestFullRefreshAsync(force: true);
+        StartWatchdog();
+
+        if (OnConnectionStateChangedAsync != null)
+        {
+            await OnConnectionStateChangedAsync.Invoke(true);
+        }
+    }
+
+    protected virtual async Task HandleDisconnectedAsync(MqttClientDisconnectedEventArgs args)
+    {
+        StopWatchdog();
+        var wasOnline = _reducer.Snapshot.Info.IsOnline;
+        var offlineSnapshot = _reducer.SetOnline(false);
+        _firstReportTcs?.TrySetResult(false);
+
+        if (wasOnline)
+        {
+            if (OnPrinterOnlineStateChangedAsync != null)
+            {
+                await OnPrinterOnlineStateChangedAsync.Invoke(false);
+            }
+
+            if (OnStateSnapshotUpdatedAsync != null)
+            {
+                await OnStateSnapshotUpdatedAsync.Invoke(offlineSnapshot);
+            }
+        }
+
+        if (OnDisconnectedAsync != null)
+        {
+            await OnDisconnectedAsync.Invoke();
+        }
+
+        if (OnConnectionStateChangedAsync != null)
+        {
+            await OnConnectionStateChangedAsync.Invoke(false);
+        }
+
+        if (!_intentionalDisconnect && AutoReconnect)
+        {
+            var token = _reconnectCts?.Token ?? CancellationToken.None;
+            _ = Task.Run(() => ReconnectLoopAsync(token), token);
+        }
+    }
+
+    private void StartWatchdog()
+    {
+        StopWatchdog();
+        var cts = new CancellationTokenSource();
+        _watchdogCts = cts;
+        _ = Task.Run(() => WatchdogLoopAsync(cts.Token), cts.Token);
+    }
+
+    private void StopWatchdog()
+    {
+        var cts = Interlocked.Exchange(ref _watchdogCts, null);
+        if (cts != null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private async Task WatchdogLoopAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested && !_intentionalDisconnect && IsConnected)
+        {
+            try
+            {
+                await Task.Delay(WatchdogTickInterval, cancellationToken);
+                await EvaluateWatchdogAsync(DateTimeOffset.UtcNow, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning($"Watchdog check failed for printer {PrinterSerial}.", ex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Evaluates printer heartbeat freshness strictly matching ha-bambulab's WatchdogThread (60s silence -> offline + START_PUSH).
+    /// </summary>
+    public virtual async Task EvaluateWatchdogAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+    {
+        if (!IsConnected || !_reducer.Snapshot.Info.IsOnline)
         {
             return;
         }
 
-        var doc = await JsonSerializer.DeserializeAsync<Dictionary<string, Dictionary<string, object>>>(Encoding.UTF8.GetString(payload));
-
-        if (doc.ContainsKey("print"))
+        var lastTicks = Interlocked.Read(ref _lastMessageTicksUtc);
+        if (lastTicks <= 0)
         {
-            var printData = doc["print"];
-            foreach (var kvp in printData)
+            return;
+        }
+
+        var silence = nowUtc - new DateTimeOffset(lastTicks, TimeSpan.Zero);
+        if (silence >= TimeSpan.FromSeconds(WatchdogOfflineTimeoutSeconds))
+        {
+            var offlineSnapshot = _reducer.SetOnline(false);
+            _logger.Info($"Watchdog fired: printer {PrinterSerial} marked OFFLINE after {silence.TotalSeconds:F0}s without telemetry.");
+
+            if (OnPrinterOnlineStateChangedAsync != null)
             {
-                Data[kvp.Key] = kvp.Value?.ToString();
-
-                if (!SubscriptionKeyMap.TryGetValue(kvp.Key, out var func))
-                {
-                    continue;
-                }
-
-                await func?.Invoke(kvp.Key, Data[kvp.Key]);
+                await OnPrinterOnlineStateChangedAsync.Invoke(false);
             }
 
-            if (null != OnDataUpdatedAsync)
+            if (OnStateSnapshotUpdatedAsync != null)
             {
-                await OnDataUpdatedAsync.Invoke(Data);
+                await OnStateSnapshotUpdatedAsync.Invoke(offlineSnapshot);
+            }
+
+            try
+            {
+                await PublishRawAsync(Commands.BuildStartPush(0), cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning($"Failed to publish START_PUSH on watchdog timeout for printer {PrinterSerial}.", ex);
             }
         }
+    }
+
+    private async Task ReconnectLoopAsync(CancellationToken cancellationToken)
+    {
+        var attempt = 0;
+        while (!cancellationToken.IsCancellationRequested && !_intentionalDisconnect && !Client.IsConnected)
+        {
+            attempt++;
+            var delaySeconds = Math.Min(30, (int)Math.Pow(2, Math.Min(attempt, 5)));
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken);
+                if (!Client.IsConnected && !_intentionalDisconnect)
+                {
+                    await Client.ConnectAsync(Options, cancellationToken);
+                    return;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning($"MQTT reconnect attempt #{attempt} for {PrinterSerial} failed.", ex);
+            }
+        }
+    }
+
+    protected virtual async Task HandleMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
+    {
+        var payload = e.ApplicationMessage.Payload;
+        if (payload.IsEmpty)
+        {
+            return;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(payload);
+            await ProcessReportPayloadAsync(doc.RootElement, DateTimeOffset.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"Failed to parse MQTT report payload for printer {PrinterSerial}.", ex);
+        }
+    }
+
+    protected virtual async Task ProcessReportPayloadAsync(JsonElement rootElement, DateTimeOffset receivedAtUtc)
+    {
+        // Handle Bambu Cloud MQTT feed client connect/disconnect events (per ha-bambulab bambu_client.py on_message)
+        if (rootElement.TryGetProperty("event", out var evtObj) && evtObj.ValueKind == JsonValueKind.Object)
+        {
+            var evtType = evtObj.TryGetProperty("event", out var innerEvt) && innerEvt.ValueKind == JsonValueKind.String
+                ? innerEvt.GetString()
+                : null;
+
+            if (string.Equals(evtType, "client.disconnected", StringComparison.OrdinalIgnoreCase))
+            {
+                var prevOnline = _reducer.Snapshot.Info.IsOnline;
+                var offlineSnap = _reducer.SetOnline(false);
+                if (prevOnline && OnPrinterOnlineStateChangedAsync != null)
+                {
+                    await OnPrinterOnlineStateChangedAsync.Invoke(false);
+                }
+                if (OnStateSnapshotUpdatedAsync != null)
+                {
+                    await OnStateSnapshotUpdatedAsync.Invoke(offlineSnap);
+                }
+                return;
+            }
+
+            if (string.Equals(evtType, "client.connected", StringComparison.OrdinalIgnoreCase))
+            {
+                await RequestFullRefreshAsync(force: true);
+                return;
+            }
+
+            return;
+        }
+
+        Interlocked.Exchange(ref _lastMessageTicksUtc, receivedAtUtc.UtcTicks);
+
+        var wasOnline = _reducer.Snapshot.Info.IsOnline;
+        var snapshot = _reducer.ApplyMessage(rootElement, out var changedKeys);
+        _firstReportTcs?.TrySetResult(true);
+
+        if (!wasOnline)
+        {
+            _logger.Info($"Printer {PrinterSerial} is now ONLINE.");
+            if (OnPrinterOnlineStateChangedAsync != null)
+            {
+                await OnPrinterOnlineStateChangedAsync.Invoke(true);
+            }
+
+            // If the printer powered on well after initial broker connect, request a full state dump once.
+            if (receivedAtUtc - _lastPushAllUtc >= TimeSpan.FromSeconds(10))
+            {
+                try
+                {
+                    await RequestFullRefreshAsync(force: false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warning($"Failed to request full refresh upon printer {PrinterSerial} online transition.", ex);
+                }
+            }
+        }
+
+        if (OnStateSnapshotUpdatedAsync != null)
+        {
+            await OnStateSnapshotUpdatedAsync.Invoke(snapshot);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await DisconnectAsync();
+        StopWatchdog();
+        _reconnectCts?.Dispose();
+        Client.Dispose();
     }
 }

@@ -1,14 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.Net.Http;
 
 namespace BambuLab.Sdk.Http;
 
 public class PublicBambuLabCloudRequester : BambuLabCloudRequester
 {
-    protected override string Domain => "https://api.bambulab.com/";
+    protected override string Domain => BambuLabUrls.WorldwideApiDomain;
 
-    public PublicBambuLabCloudRequester() : base()
+    public PublicBambuLabCloudRequester(HttpClient? httpClient = null)
+        : base(httpClient)
     {
     }
 }

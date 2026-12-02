@@ -1,10 +1,7 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Gsx.BambuLabPrinter.Accounts;
-using JetBrains.Annotations;
 using Volo.Abp;
 using Volo.Abp.Domain.Services;
 
@@ -19,32 +16,76 @@ public class DeviceManager : DomainService
         DeviceRepository = deviceRepository;
     }
 
-    public virtual async Task<Device> CreateDeviceAsync(
-        [NotNull] BambuLabAccount bambuLabAccount,
-        [NotNull] string serial,
-        [NotNull] string name,
-        [NotNull] string modelName,
-        [NotNull] string productName,
-        [NotNull] string accessCode)
+    public virtual async Task<Device> CreateCloudDeviceAsync(
+        BambuLabAccount bambuLabAccount,
+        string serial,
+        string name,
+        string modelName,
+        string productName,
+        string encryptedAccessCode,
+        string? lanIpAddress = null,
+        bool autoConnect = false,
+        CancellationToken cancellationToken = default)
     {
         Check.NotNull(bambuLabAccount, nameof(bambuLabAccount));
         Check.NotNullOrWhiteSpace(serial, nameof(serial));
-        Check.NotNullOrWhiteSpace(name, nameof(name));
-        Check.NotNullOrWhiteSpace(modelName, nameof(modelName));
-        Check.NotNullOrWhiteSpace(productName, nameof(productName));
 
-        var device = new Device(GuidGenerator.Create(), bambuLabAccount.Id, serial, name, modelName, productName, accessCode);
+        if (await DeviceRepository.ExistsAsync(serial.Trim(), null, cancellationToken))
+        {
+            throw new DeviceAlreadyExistsException(serial.Trim());
+        }
 
-        await CheckDeviceExistenceAsync(device);
+        var mode = string.IsNullOrWhiteSpace(lanIpAddress)
+            ? PrinterConnectionMode.Cloud
+            : PrinterConnectionMode.Hybrid;
 
-        return device;
+        return new Device(
+            GuidGenerator.Create(),
+            CurrentTenant.Id,
+            bambuLabAccount.OwnerId,
+            bambuLabAccount.Id,
+            serial.Trim(),
+            name,
+            string.IsNullOrWhiteSpace(modelName) ? "Unknown" : modelName,
+            string.IsNullOrWhiteSpace(productName) ? "Bambu Printer" : productName,
+            mode,
+            lanIpAddress,
+            encryptedAccessCode,
+            autoConnect);
     }
 
-    protected virtual async Task CheckDeviceExistenceAsync(Device device)
+    public virtual async Task<Device> CreateLanDeviceAsync(
+        Guid ownerId,
+        string serial,
+        string name,
+        string modelName,
+        string productName,
+        string ipAddress,
+        string encryptedAccessCode,
+        bool autoConnect = false,
+        CancellationToken cancellationToken = default)
     {
-        if (await DeviceRepository.ExistsAsync(device.Serial))
+        Check.NotNullOrWhiteSpace(serial, nameof(serial));
+        Check.NotNullOrWhiteSpace(ipAddress, nameof(ipAddress));
+        Check.NotNullOrWhiteSpace(encryptedAccessCode, nameof(encryptedAccessCode));
+
+        if (await DeviceRepository.ExistsAsync(serial.Trim(), null, cancellationToken))
         {
-            throw new DeviceAlreadyExistsException(device.Serial);
+            throw new DeviceAlreadyExistsException(serial.Trim());
         }
+
+        return new Device(
+            GuidGenerator.Create(),
+            CurrentTenant.Id,
+            ownerId,
+            null,
+            serial.Trim(),
+            name,
+            string.IsNullOrWhiteSpace(modelName) ? "Unknown" : modelName,
+            string.IsNullOrWhiteSpace(productName) ? "Bambu Printer" : productName,
+            PrinterConnectionMode.Lan,
+            ipAddress.Trim(),
+            encryptedAccessCode,
+            autoConnect);
     }
 }

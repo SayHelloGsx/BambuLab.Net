@@ -1,65 +1,134 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Text;
+using System.Text.Json;
 
 namespace BambuLab.Sdk;
 
 public class FilamentTray
 {
+    public int Id { get; set; }
     public float K { get; set; }
     public int N { get; set; }
-    public string TagUid { get; set; }
-    public string TrayIdName { get; set; }
-    public string TrayInfoIdx { get; set; }
-    public string TrayType { get; set; }
-    public string TraySubBrands { get; set; }
-    public string TrayColor { get; set; }
-    public string TrayWeight { get; set; }
-    public string TrayDiameter { get; set; }
-    public string TrayTemp { get; set; }
-    public string TrayTime { get; set; }
-    public string BedTempType { get; set; }
-    public string BedTemp { get; set; }
+    public string TagUid { get; set; } = string.Empty;
+    public string TrayIdName { get; set; } = string.Empty;
+    public string TrayInfoIdx { get; set; } = string.Empty;
+    public string TrayType { get; set; } = string.Empty;
+    public string TraySubBrands { get; set; } = string.Empty;
+    public string TrayColor { get; set; } = string.Empty;
+    public string TrayWeight { get; set; } = string.Empty;
+    public string TrayDiameter { get; set; } = string.Empty;
+    public string TrayTemp { get; set; } = string.Empty;
+    public string TrayTime { get; set; } = string.Empty;
+    public string BedTempType { get; set; } = string.Empty;
+    public string BedTemp { get; set; } = string.Empty;
     public int NozzleTempMax { get; set; }
     public int NozzleTempMin { get; set; }
-    public string XCamInfo { get; set; }
-    public string TrayUuid { get; set; }
+    public string XCamInfo { get; set; } = string.Empty;
+    public string TrayUuid { get; set; } = string.Empty;
+    public int? RemainPercent { get; set; }
+    public bool IsEmpty => string.IsNullOrWhiteSpace(TrayType) && string.IsNullOrWhiteSpace(TrayInfoIdx);
 
-    public static HashSet<string> Keys()
+    public FilamentEnum Filament => FilamentCatalog.Resolve(TrayInfoIdx, TrayType, NozzleTempMin, NozzleTempMax).Filament;
+
+    public string FilamentDisplayName
     {
-        return new HashSet<string>(typeof(FilamentTray).GetProperties().Select(p => p.Name));
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(TraySubBrands))
+            {
+                return TraySubBrands;
+            }
+
+            var resolved = FilamentCatalog.Resolve(TrayInfoIdx, TrayType, NozzleTempMin, NozzleTempMax);
+            return resolved.Filament != FilamentEnum.Unknown
+                ? resolved.Name
+                : (string.IsNullOrWhiteSpace(TrayType) ? "Empty" : TrayType);
+        }
     }
 
-    public static FilamentTray FromDictionary(Dictionary<string, object> dict)
+    public static FilamentTray FromJsonElement(JsonElement el)
     {
-        var tray = new FilamentTray();
-        var properties = typeof(FilamentTray).GetProperties();
-
-        foreach (var prop in properties)
+        var tray = new FilamentTray
         {
-            if (dict.ContainsKey(prop.Name))
-            {
-                prop.SetValue(tray, Convert.ChangeType(dict[prop.Name], prop.PropertyType));
-            }
+            Id = ReadInt(el, "id") ?? 0,
+            K = ReadFloat(el, "k") ?? 0f,
+            N = ReadInt(el, "n") ?? 0,
+            TagUid = ReadString(el, "tag_uid"),
+            TrayIdName = ReadString(el, "tray_id_name"),
+            TrayInfoIdx = ReadString(el, "tray_info_idx"),
+            TrayType = ReadString(el, "tray_type"),
+            TraySubBrands = ReadString(el, "tray_sub_brands"),
+            TrayColor = ReadString(el, "tray_color"),
+            TrayWeight = ReadString(el, "tray_weight"),
+            TrayDiameter = ReadString(el, "tray_diameter"),
+            TrayTemp = ReadString(el, "tray_temp"),
+            TrayTime = ReadString(el, "tray_time"),
+            BedTempType = ReadString(el, "bed_temp_type"),
+            BedTemp = ReadString(el, "bed_temp"),
+            NozzleTempMax = ReadInt(el, "nozzle_temp_max") ?? 0,
+            NozzleTempMin = ReadInt(el, "nozzle_temp_min") ?? 0,
+            XCamInfo = ReadString(el, "xcam_info"),
+            TrayUuid = ReadString(el, "tray_uuid"),
+            RemainPercent = ReadInt(el, "remain")
+        };
+
+        if (tray.RemainPercent < 0)
+        {
+            tray.RemainPercent = null;
         }
 
         return tray;
     }
 
-    public FilamentEnum Filament
+    private static string ReadString(JsonElement el, string name)
     {
-        get
+        if (!el.TryGetProperty(name, out var prop) || prop.ValueKind == JsonValueKind.Null)
         {
-            return Extensions.GetEnumValues<FilamentEnum>().First(p =>
-            {
-                var attr = p.GetAttribute<FilamentInfoAttribute>();
-
-                return attr.TrayInfoIdx == TrayInfoIdx &&
-                       attr.NozzleTempMin == NozzleTempMin &&
-                       attr.NozzleTempMax == NozzleTempMax &&
-                       attr.TrayType == TrayType;
-            });
+            return string.Empty;
         }
+
+        return prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? string.Empty : prop.ToString();
+    }
+
+    private static int? ReadInt(JsonElement el, string name)
+    {
+        if (!el.TryGetProperty(name, out var prop) || prop.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var num))
+        {
+            return num;
+        }
+
+        if (prop.ValueKind == JsonValueKind.String && int.TryParse(prop.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return parsed;
+        }
+
+        return null;
+    }
+
+    private static float? ReadFloat(JsonElement el, string name)
+    {
+        if (!el.TryGetProperty(name, out var prop) || prop.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetSingle(out var num))
+        {
+            return num;
+        }
+
+        if (prop.ValueKind == JsonValueKind.String && float.TryParse(prop.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return parsed;
+        }
+
+        return null;
     }
 }

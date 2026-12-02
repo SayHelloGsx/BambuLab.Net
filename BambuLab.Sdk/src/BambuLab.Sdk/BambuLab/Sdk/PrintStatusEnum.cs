@@ -1,9 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace BambuLab.Sdk;
 
-namespace BambuLab.Sdk;
-
+/// <summary>
+/// Current stage ('stg_cur') reported by Bambu Lab printers, aligned with greghesp/ha-bambulab.
+/// </summary>
 public enum PrintStatusEnum
 {
     PRINTING = 0,
@@ -42,6 +41,26 @@ public enum PrintStatusEnum
     PAUSED_CUTTER_ERROR = 33,
     PAUSED_FIRST_LAYER_ERROR = 34,
     PAUSED_NOZZLE_CLOG = 35,
+    CHECK_ABSOLUTE_ACCURACY_BEFORE_CALIBRATION = 36,
+    ABSOLUTE_ACCURACY_CALIBRATION = 37,
+    CHECK_ABSOLUTE_ACCURACY_AFTER_CALIBRATION = 38,
+    CALIBRATE_NOZZLE_OFFSET = 39,
+    BED_LEVEL_HIGH_TEMPERATURE = 40,
+    CHECK_QUICK_RELEASE = 41,
+    CHECK_DOOR_AND_COVER = 42,
+    LASER_CALIBRATION = 43,
+    CHECK_PLATFORM = 44,
+    CHECK_BIRDS_EYE_CAMERA_POSITION = 45,
+    CALIBRATE_BIRDS_EYE_CAMERA = 46,
+    BED_LEVEL_PHASE_1 = 47,
+    BED_LEVEL_PHASE_2 = 48,
+    HEATING_CHAMBER = 49,
+    HEATED_BEDCOOLING = 50,
+    PRINT_CALIBRATION_LINES = 51,
+    PAUSED_FILAMENT_TANGLE_DETECTED = 52,
+    PAUSED_NOZZLE_TEMP_SENSOR_MALFUNCTION = 53,
+    CALIBRATING_EXTRUDER_SWITCHING = 54,
+    FILAMENT_DRYING = 55,
     UNKNOWN = -1,
     IDLE = 255
 }

@@ -1,51 +1,118 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
-using BambuLab.Sdk.Json;
+using System.Text.Json.Serialization;
 
 namespace BambuLab.Sdk.Http;
 
 public class AccessTokenData
 {
-    public string AccessToken { get; set; }
-    public string RefreshToken { get; set; }
+    [JsonPropertyName("accessToken")]
+    public string AccessToken { get; set; } = string.Empty;
+
+    [JsonPropertyName("refreshToken")]
+    public string RefreshToken { get; set; } = string.Empty;
+
+    [JsonPropertyName("expiresIn")]
     public int ExpiresIn { get; set; }
+
+    [JsonPropertyName("refreshExpiresIn")]
     public int RefreshExpiresIn { get; set; }
-    public string TfaKey { get; set; }
-    public string AccessMethod { get; set; }
 
-    protected virtual IJsonSerializer JsonSerializer => _defaultJsonSerializer;
-    private readonly IJsonSerializer _defaultJsonSerializer = new DefaultJsonSerializer();
+    [JsonPropertyName("tfaKey")]
+    public string TfaKey { get; set; } = string.Empty;
 
-    public AccessTokenData()
-    {
+    [JsonPropertyName("accessMethod")]
+    public string AccessMethod { get; set; } = string.Empty;
 
-    }
+    [JsonPropertyName("loginType")]
+    public string LoginType { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Resolved MQTT username (e.g. "u_123456789") fetched from /v1/design-user-service/my/preference or JWT payload.
+    /// </summary>
+    public string MqttUserName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Explicit UTC expiration time if known when token was issued.
+    /// </summary>
+    public DateTimeOffset? ExpiresAtUtc { get; set; }
 
     public virtual DateTimeOffset GetExpireOn()
     {
-        var expireOn = Convert.ToInt64(GetDataFromAccessToken("exp"));
-        return DateTimeOffset.FromUnixTimeSeconds(expireOn);
+        if (ExpiresAtUtc.HasValue)
+        {
+            return ExpiresAtUtc.Value;
+        }
+
+        if (TryGetClaimFromJwt("exp", out var expRaw) && long.TryParse(expRaw, out var expUnix))
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(expUnix);
+        }
+
+        if (ExpiresIn > 0)
+        {
+            return DateTimeOffset.UtcNow.AddSeconds(ExpiresIn);
+        }
+
+        return DateTimeOffset.UtcNow.AddDays(30);
     }
 
     public virtual string GetUserName()
     {
-        return GetDataFromAccessToken("username").ToString();
+        if (!string.IsNullOrWhiteSpace(MqttUserName))
+        {
+            return MqttUserName;
+        }
+
+        if (TryGetClaimFromJwt("username", out var jwtUser) && !string.IsNullOrWhiteSpace(jwtUser))
+        {
+            return jwtUser;
+        }
+
+        return string.Empty;
     }
 
     public virtual bool IsExpired()
     {
-        var expireOn = GetExpireOn();
-        return expireOn < DateTimeOffset.Now;
+        if (string.IsNullOrWhiteSpace(AccessToken))
+        {
+            return true;
+        }
+
+        return GetExpireOn() <= DateTimeOffset.UtcNow.AddMinutes(1);
     }
 
-    protected virtual string GetDataFromAccessToken(string key)
+    protected virtual bool TryGetClaimFromJwt(string key, out string value)
     {
-        string b64String = AccessToken.Split('.')[1];
-        b64String += new string('=', (4 - b64String.Length % 4) % 4);
-        var playload = JsonSerializer.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(Convert.FromBase64String(b64String)));
-        return playload[key].ToString();
+        value = string.Empty;
+        if (string.IsNullOrWhiteSpace(AccessToken))
+        {
+            return false;
+        }
+
+        var parts = AccessToken.Split('.');
+        if (parts.Length < 2)
+        {
+            return false;
+        }
+
+        try
+        {
+            var b64 = parts[1].Replace('-', '+').Replace('_', '/');
+            b64 += new string('=', (4 - b64.Length % 4) % 4);
+            var bytes = Convert.FromBase64String(b64);
+            using var doc = JsonDocument.Parse(bytes);
+            if (doc.RootElement.TryGetProperty(key, out var prop) && prop.ValueKind != JsonValueKind.Null)
+            {
+                value = prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? string.Empty : prop.ToString();
+                return true;
+            }
+        }
+        catch
+        {
+            // Non-JWT or opaque Bambu Cloud token; caller falls back to /my/preference.
+        }
+
+        return false;
     }
 }

@@ -10,21 +10,18 @@ namespace Gsx.BambuLabPrinter.EntityFrameworkCore;
 [ConnectionStringName(BambuLabPrinterDbProperties.ConnectionStringName)]
 public class BambuLabPrinterDbContext : AbpDbContext<BambuLabPrinterDbContext>, IBambuLabPrinterDbContext
 {
-    public DbSet<BambuLabPrinterUser> User { get; set; }
-    public DbSet<BambuLabAccount> BambuLabAccounts { get; set; }
-    public DbSet<Device> Devices { get; set; }
-
+    public DbSet<BambuLabPrinterUser> Users { get; set; } = null!;
+    public DbSet<BambuLabAccount> BambuLabAccounts { get; set; } = null!;
+    public DbSet<Device> Devices { get; set; } = null!;
 
     public BambuLabPrinterDbContext(DbContextOptions<BambuLabPrinterDbContext> options)
         : base(options)
     {
-
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-
         builder.ConfigureBambuLabPrinter();
     }
 }

@@ -1,0 +1,218 @@
+@page
+@model Gsx.BambuLabPrinter.Web.Pages.BambuLabPrinter.Devices.IndexModel
+@section styles {
+    <abp-style src="/css/bambulab-console.css" />
+}
+@section scripts {
+    <abp-script src="/Pages/BambuLabPrinter/Devices/index.js" />
+}
+
+<div class="bbl-workspace"
+     id="BambuDevicesApp"
+     data-can-create="@Model.CanCreate.ToString().ToLowerInvariant()"
+     data-can-update="@Model.CanUpdate.ToString().ToLowerInvariant()"
+     data-can-delete="@Model.CanDelete.ToString().ToLowerInvariant()">
+
+    <div class="bbl-page-header">
+        <div>
+            <h1 class="bbl-page-title">@L["Device:Title"]</h1>
+            <p class="bbl-page-subtitle">@L["Device:Subtitle"]</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary" href="/BambuLabPrinter/Accounts">@L["Device:ManageAccounts"]</a>
+            @if (Model.CanCreate)
+            {
+                <button type="button" class="btn btn-outline-secondary" id="BtnOpenAddLanDevice">@L["Device:BtnAddLan"]</button>
+                <button type="button" class="btn bbl-btn-primary" id="BtnOpenImportCloud">@L["Device:BtnImportCloud"]</button>
+            }
+        </div>
+    </div>
+
+    <div class="bbl-panel mb-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-sm-5 col-md-4">
+                <input type="search" id="DeviceSearchInput" class="form-control" placeholder="@L["Device:SearchPlaceholder"]" />
+            </div>
+            <div class="col-sm-4 col-md-3">
+                <select id="FilterConnectionMode" class="form-select">
+                    <option value="">@L["Device:FilterAllModes"]</option>
+                    <option value="0">@L["Device:ModeCloud"]</option>
+                    <option value="1">@L["Device:ModeLan"]</option>
+                    <option value="2">@L["Device:ModeHybrid"]</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-outline-secondary" id="BtnRefreshDevices">@L["Device:BtnRefreshStatus"]</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="DevicesFleetContainer" class="bbl-fleet-grid">
+        <div class="text-muted py-4">@L["Device:LoadingFleet"]</div>
+    </div>
+</div>
+
+<div class="modal fade" id="ImportCloudModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="ImportCloudForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">@L["Device:ImportModalTitle"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" for="SelectImportAccount">@L["Device:LabelSelectAccount"]</label>
+                        <div class="input-group">
+                            <select class="form-select" id="SelectImportAccount" required></select>
+                            <button type="button" class="btn btn-outline-secondary" id="BtnFetchCloudDevices">@L["Device:BtnFetchDevices"]</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th style="width:42px;">@L["Device:ColImportPick"]</th>
+                                    <th>@L["Device:ColNameSerial"]</th>
+                                    <th>@L["Device:ColModel"]</th>
+                                    <th>@L["Device:ColOptionalLanIp"]</th>
+                                    <th>@L["Device:ColAutoConnect"]</th>
+                                </tr>
+                            </thead>
+                            <tbody id="CloudCandidatesBody">
+                                <tr><td colspan="5" class="text-muted">@L["Device:ImportInitialHint"]</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn bbl-btn-primary" id="BtnConfirmImportCloud">@L["Device:BtnConfirmImport"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="AddLanDeviceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="AddLanDeviceForm" autocomplete="off">
+                <div class="modal-header">
+                    <h5 class="modal-title">@L["Device:AddLanModalTitle"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">@L["Device:LabelSerial"]</label>
+                        <input type="text" class="form-control bbl-tabular" id="LanSerial" required maxlength="64" placeholder="@L["Device:PlaceholderSerial"]" />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label class="form-label">@L["Device:LabelDisplayName"]</label>
+                            <input type="text" class="form-control" id="LanName" required maxlength="128" placeholder="@L["Device:PlaceholderDisplayName"]" />
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label">@L["Device:LabelProductModel"]</label>
+                            <select class="form-select" id="LanProductName">
+                                <optgroup label="@L["Device:SeriesH"]">
+                                    <option value="H2D">H2D</option>
+                                    <option value="H2D Pro">H2D Pro</option>
+                                    <option value="H2C">H2C</option>
+                                    <option value="H2S">H2S</option>
+                                </optgroup>
+                                <optgroup label="@L["Device:SeriesX"]">
+                                    <option value="X1C">X1 Carbon</option>
+                                    <option value="X1E">X1E</option>
+                                    <option value="X1">X1</option>
+                                </optgroup>
+                                <optgroup label="@L["Device:SeriesP"]">
+                                    <option value="P2S">P2S</option>
+                                    <option value="P1S" selected>P1S</option>
+                                    <option value="P1P">P1P</option>
+                                </optgroup>
+                                <optgroup label="@L["Device:SeriesA"]">
+                                    <option value="A1">A1</option>
+                                    <option value="A1 Mini">A1 Mini</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label class="form-label">@L["Device:LabelLanIp"]</label>
+                            <input type="text" class="form-control bbl-tabular" id="LanIpAddress" required placeholder="192.168.1.88" />
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label">@L["Device:LabelLanAccessCode"]</label>
+                            <input type="password" class="form-control bbl-tabular" id="LanAccessCode" required maxlength="32" placeholder="@L["Device:PlaceholderAccessCode"]" />
+                        </div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="LanAutoConnect" checked />
+                        <label class="form-check-label" for="LanAutoConnect">@L["Device:CheckAutoConnectFull"]</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn bbl-btn-primary">@L["Device:BtnSaveLan"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="EditDeviceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="EditDeviceForm" autocomplete="off">
+                <div class="modal-header">
+                    <h5 class="modal-title">@L["Device:EditModalTitle"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="EditDeviceId" />
+                    <input type="hidden" id="EditDeviceStamp" />
+                    <input type="hidden" id="EditDeviceHasCloud" />
+
+                    <div class="mb-3">
+                        <label class="form-label">@L["Device:LabelDeviceName"]</label>
+                        <input type="text" class="form-control" id="EditDeviceName" required maxlength="128" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">@L["Device:LabelConnectionMode"]</label>
+                        <select class="form-select" id="EditConnectionMode">
+                            <option value="0">@L["Device:OptionModeCloudDesc"]</option>
+                            <option value="2">@L["Device:OptionModeHybridDesc"]</option>
+                            <option value="1">@L["Device:OptionModeLanDesc"]</option>
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3" id="EditLanFields">
+                        <div class="col-7">
+                            <label class="form-label">@L["Device:LabelLanIp"]</label>
+                            <input type="text" class="form-control bbl-tabular" id="EditIpAddress" placeholder="192.168.1.88" />
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label">@L["Device:LabelUpdateAccessCode"]</label>
+                            <input type="password" class="form-control bbl-tabular" id="EditAccessCode" placeholder="@L["Device:PlaceholderSavedEncrypted"]" />
+                        </div>
+                    </div>
+                    <div class="d-flex gap-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="EditIsEnabled" checked />
+                            <label class="form-check-label" for="EditIsEnabled">@L["Device:CheckIsEnabled"]</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="EditAutoConnect" />
+                            <label class="form-check-label" for="EditAutoConnect">@L["Device:CheckAutoConnectShort"]</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn bbl-btn-primary">@L["Common:SaveChanges"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

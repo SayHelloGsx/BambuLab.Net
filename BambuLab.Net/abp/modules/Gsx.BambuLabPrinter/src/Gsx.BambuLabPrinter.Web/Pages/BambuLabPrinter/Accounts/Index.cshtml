@@ -1,0 +1,155 @@
+@page
+@model Gsx.BambuLabPrinter.Web.Pages.BambuLabPrinter.Accounts.IndexModel
+@section styles {
+    <abp-style src="/css/bambulab-console.css" />
+}
+@section scripts {
+    <abp-script src="/Pages/BambuLabPrinter/Accounts/index.js" />
+}
+
+<div class="bbl-workspace"
+     id="BambuAccountsApp"
+     data-can-create="@Model.CanCreate.ToString().ToLowerInvariant()"
+     data-can-update="@Model.CanUpdate.ToString().ToLowerInvariant()"
+     data-can-delete="@Model.CanDelete.ToString().ToLowerInvariant()"
+     data-can-manage-all="@Model.CanManageAll.ToString().ToLowerInvariant()">
+
+    <div class="bbl-page-header">
+        <div>
+            <h1 class="bbl-page-title">@L["Account:Title"]</h1>
+            <p class="bbl-page-subtitle">@L["Account:Subtitle"]</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary" href="/BambuLabPrinter/Devices">@L["Account:ViewDevices"]</a>
+            @if (Model.CanCreate)
+            {
+                <button type="button" class="btn bbl-btn-primary" id="BtnOpenBindAccount">@L["Account:BindButton"]</button>
+            }
+        </div>
+    </div>
+
+    <div class="bbl-panel">
+        <div class="row g-2 align-items-center mb-3">
+            <div class="col-sm-6 col-md-4">
+                <input type="search" id="AccountSearchInput" class="form-control" placeholder="@L["Account:SearchPlaceholder"]" />
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-outline-secondary" id="BtnRefreshAccounts">@L["Common:Refresh"]</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" id="AccountsTable">
+                <thead>
+                    <tr>
+                        <th>@L["Account:ColAccount"]</th>
+                        <th>@L["Account:ColRegion"]</th>
+                        <th>@L["Account:ColLoginMethod"]</th>
+                        <th>@L["Account:ColMqttUser"]</th>
+                        <th>@L["Account:ColSessionStatus"]</th>
+                        <th>@L["Account:ColTokenExpiry"]</th>
+                        @if (Model.CanManageAll)
+                        {
+                            <th>@L["Account:ColOwnerId"]</th>
+                        }
+                        <th class="text-end">@L["Common:Actions"]</th>
+                    </tr>
+                </thead>
+                <tbody id="AccountsTableBody">
+                    <tr>
+                        <td colspan="8" class="text-muted py-4">@L["Account:LoadingList"]</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="BindAccountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="BindAccountForm" autocomplete="off">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="BindAccountModalTitle">@L["Account:BindButton"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="EditAccountId" />
+                    <input type="hidden" id="EditAccountConcurrencyStamp" />
+                    <input type="hidden" id="ChallengeTfaKey" />
+
+                    <div class="row g-3 mb-3" id="AccountIdentityGroup">
+                        <div class="col-md-7">
+                            <label class="form-label" for="InputAccountName">@L["Account:LabelAccountName"]</label>
+                            <input type="text" class="form-control" id="InputAccountName" required maxlength="128" placeholder="@L["Account:PlaceholderAccountName"]" />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label" for="SelectCloudType">@L["Account:LabelCloudRegion"]</label>
+                            <select class="form-select" id="SelectCloudType">
+                                <option value="1">@L["Account:RegionChinaFull"]</option>
+                                <option value="0">@L["Account:RegionGlobalFull"]</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label d-block">@L["Account:LabelAuthMethod"]</label>
+                        <div class="btn-group w-100" role="group">
+                            <input type="radio" class="btn-check" name="LoginMethodRadio" id="MethodPassword" value="0" checked />
+                            <label class="btn btn-outline-secondary" for="MethodPassword">@L["Account:MethodPassword"]</label>
+
+                            <input type="radio" class="btn-check" name="LoginMethodRadio" id="MethodEmailCode" value="1" />
+                            <label class="btn btn-outline-secondary" for="MethodEmailCode">@L["Account:MethodCode"]</label>
+
+                            <input type="radio" class="btn-check" name="LoginMethodRadio" id="MethodToken" value="2" />
+                            <label class="btn btn-outline-secondary" for="MethodToken">@L["Account:MethodToken"]</label>
+                        </div>
+                    </div>
+
+                    <div id="PaneMethodPassword">
+                        <div class="mb-3">
+                            <label class="form-label" for="InputPassword">@L["Account:LabelPassword"]</label>
+                            <input type="password" class="form-control" id="InputPassword" placeholder="@L["Account:PlaceholderPassword"]" />
+                        </div>
+                        <div class="p-3 rounded border bg-light d-none" id="ChallengeVerifyCodeBox">
+                            <div class="fw-semibold mb-1 text-warning-emphasis">@L["Account:ChallengeCodeTitle"]</div>
+                            <p class="small text-muted mb-2">@L["Account:ChallengeCodeDesc"]</p>
+                            <input type="text" class="form-control bbl-tabular" id="InputChallengeEmailCode" maxlength="10" placeholder="@L["Account:PlaceholderChallengeCode"]" />
+                        </div>
+                        <div class="p-3 rounded border bg-light d-none mt-2" id="ChallengeTfaBox">
+                            <div class="fw-semibold mb-1 text-warning-emphasis">@L["Account:ChallengeTfaTitle"]</div>
+                            <p class="small text-muted mb-2">@L["Account:ChallengeTfaDesc"]</p>
+                            <input type="text" class="form-control bbl-tabular" id="InputChallengeTfaCode" maxlength="10" placeholder="@L["Account:PlaceholderTfaCode"]" />
+                        </div>
+                    </div>
+
+                    <div id="PaneMethodEmailCode" class="d-none">
+                        <div class="mb-3">
+                            <label class="form-label" for="InputDirectEmailCode">@L["Account:LabelDirectCode"]</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control bbl-tabular" id="InputDirectEmailCode" maxlength="10" placeholder="@L["Account:PlaceholderDirectCode"]" />
+                                <button class="btn btn-outline-secondary" type="button" id="BtnSendEmailCode">@L["Account:BtnGetCode"]</button>
+                            </div>
+                            <div class="form-text">@L["Account:DirectCodeHelp"]</div>
+                        </div>
+                    </div>
+
+                    <div id="PaneMethodToken" class="d-none">
+                        <div class="mb-3">
+                            <label class="form-label" for="InputAccessToken">@L["Account:LabelAccessToken"]</label>
+                            <textarea class="form-control bbl-tabular" id="InputAccessToken" rows="3" placeholder="@L["Account:PlaceholderAccessToken"]"></textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label" for="InputRefreshToken">@L["Account:LabelRefreshToken"]</label>
+                            <input type="text" class="form-control bbl-tabular" id="InputRefreshToken" placeholder="@L["Account:PlaceholderRefreshToken"]" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn bbl-btn-primary" id="BtnSubmitAccount">@L["Account:BtnSubmitVerify"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

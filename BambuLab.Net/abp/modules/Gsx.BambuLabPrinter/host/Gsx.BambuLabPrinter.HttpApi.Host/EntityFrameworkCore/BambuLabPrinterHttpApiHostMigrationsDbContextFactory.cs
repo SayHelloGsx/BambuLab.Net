@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
@@ -9,10 +10,11 @@ public class BambuLabPrinterHttpApiHostMigrationsDbContextFactory : IDesignTimeD
 {
     public BambuLabPrinterHttpApiHostMigrationsDbContext CreateDbContext(string[] args)
     {
+        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
         var configuration = BuildConfiguration();
 
         var builder = new DbContextOptionsBuilder<BambuLabPrinterHttpApiHostMigrationsDbContext>()
-            .UseSqlServer(configuration.GetConnectionString("BambuLabPrinter"));
+            .UseNpgsql(configuration.GetConnectionString("BambuLabPrinter"));
 
         return new BambuLabPrinterHttpApiHostMigrationsDbContext(builder.Options);
     }
