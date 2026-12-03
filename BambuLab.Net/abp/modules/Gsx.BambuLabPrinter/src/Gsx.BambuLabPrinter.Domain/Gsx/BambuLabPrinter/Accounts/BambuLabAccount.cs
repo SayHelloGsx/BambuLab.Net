@@ -81,7 +81,11 @@ public class BambuLabAccount : FullAuditedAggregateRoot<Guid>, IMultiTenant
         EncryptedRefreshToken = string.IsNullOrWhiteSpace(encryptedRefreshToken)
             ? null
             : Check.Length(encryptedRefreshToken, nameof(encryptedRefreshToken), BambuLabAccountConsts.MaxEncryptedSecretLength);
-        TokenExpiresAtUtc = tokenExpiresAtUtc;
+        TokenExpiresAtUtc = tokenExpiresAtUtc.HasValue
+            ? (tokenExpiresAtUtc.Value.Kind == DateTimeKind.Local
+                ? tokenExpiresAtUtc.Value.ToUniversalTime()
+                : DateTime.SpecifyKind(tokenExpiresAtUtc.Value, DateTimeKind.Utc))
+            : null;
         SetUserName(userName);
     }
 
@@ -97,6 +101,14 @@ public class BambuLabAccount : FullAuditedAggregateRoot<Guid>, IMultiTenant
             return false;
         }
 
-        return !TokenExpiresAtUtc.HasValue || TokenExpiresAtUtc.Value > nowUtc.AddMinutes(1);
+        if (!TokenExpiresAtUtc.HasValue)
+        {
+            return true;
+        }
+
+        var expiresUtc = TokenExpiresAtUtc.Value.Kind == DateTimeKind.Local
+            ? TokenExpiresAtUtc.Value.ToUniversalTime()
+            : DateTime.SpecifyKind(TokenExpiresAtUtc.Value, DateTimeKind.Utc);
+        return expiresUtc > nowUtc.ToUniversalTime().AddMinutes(1);
     }
 }

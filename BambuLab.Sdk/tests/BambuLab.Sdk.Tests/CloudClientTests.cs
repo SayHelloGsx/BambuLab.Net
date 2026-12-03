@@ -159,6 +159,68 @@ public class CloudClientTests
         Assert.Equal("87654321", devices[0].DevAccessCode);
     }
 
+    [Fact]
+    public void BambuSensitiveDataMasker_RedactsTokensPasswordsCodesAndAccessCodes_WhilePreservingDiagnostics()
+    {
+        using var req = new HttpRequestMessage(
+            HttpMethod.Post,
+            "https://api.bambulab.cn/v1/user-service/my/task?deviceId=01P00A&X-Amz-Signature=super-secret-sig&token=raw-query-tok");
+        req.Headers.TryAddWithoutValidation("Authorization", "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6InVfMTIzNDUifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c");
+        req.Headers.TryAddWithoutValidation("Cookie", "session_id=my-cookie-secret; theme=dark");
+        req.Headers.TryAddWithoutValidation("X-BBL-Client-Name", "OrcaSlicer");
+
+        var maskedUri = BambuSensitiveDataMasker.MaskUri(req.RequestUri);
+        Assert.DoesNotContain("super-secret-sig", maskedUri);
+        Assert.DoesNotContain("raw-query-tok", maskedUri);
+        Assert.Contains("deviceId=01P00A", maskedUri);
+
+        var maskedHeaders = BambuSensitiveDataMasker.FormatHeaders(req.Headers);
+        Assert.DoesNotContain("SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c", maskedHeaders);
+        Assert.DoesNotContain("my-cookie-secret", maskedHeaders);
+        Assert.Contains("Bearer eyJh****sw5c", maskedHeaders);
+        Assert.Contains("session_id=******", maskedHeaders);
+        Assert.Contains("X-BBL-Client-Name: OrcaSlicer", maskedHeaders);
+
+        // Request body: password, OTP "code", refreshToken, tfaCode are masked
+        var rawLoginReq = """{"account":"13800138000","password":"MyRawPassword!2026","code":"884422","tfaKey":"short-tfa","tfaCode":"654321"}""";
+        var maskedReq = BambuSensitiveDataMasker.MaskBody(rawLoginReq, isRequest: true);
+        Assert.DoesNotContain("MyRawPassword!2026", maskedReq);
+        Assert.DoesNotContain("884422", maskedReq);
+        Assert.DoesNotContain("short-tfa", maskedReq);
+        Assert.DoesNotContain("654321", maskedReq);
+        Assert.Contains("\"account\":\"13800138000\"", maskedReq);
+
+        // Response body: accessToken/refreshToken/dev_access_code/signed cover URL masked, while API status "code" and empty "" token stay visible
+        var rawResp = """
+        {
+          "code": -1,
+          "message": "failed",
+          "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE5OTk5OTk5OTl9.signature9876",
+          "refreshToken": "refresh-secret-value-123456",
+          "devices": [
+            {
+              "dev_id": "00M09A35018888",
+              "dev_access_code": "13572468",
+              "cover": "https://oss.bambulab.cn/cover.png?Signature=oss-secret-sig&limit=1"
+            }
+          ]
+        }
+        """;
+        var maskedResp = BambuSensitiveDataMasker.MaskBody(rawResp, isRequest: false);
+        Assert.Contains("\"code\":-1", maskedResp);
+        Assert.Contains("\"dev_id\":\"00M09A35018888\"", maskedResp);
+        Assert.DoesNotContain("signature9876", maskedResp);
+        Assert.Contains("eyJh****9876", maskedResp);
+        Assert.Contains("refr****3456", maskedResp);
+        Assert.DoesNotContain("13572468", maskedResp);
+        Assert.DoesNotContain("oss-secret-sig", maskedResp);
+
+        var challengeResp = """{"accessToken":"","loginType":"verifyCode"}""";
+        var maskedChallenge = BambuSensitiveDataMasker.MaskBody(challengeResp, isRequest: false);
+        Assert.Contains("\"accessToken\":\"\"", maskedChallenge);
+        Assert.Contains("\"loginType\":\"verifyCode\"", maskedChallenge);
+    }
+
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK)
         {

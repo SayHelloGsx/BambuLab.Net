@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -14,6 +15,8 @@ using BambuLab.Sdk.Models;
 using Gsx.BambuLabPrinter.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Volo.Abp.Modularity;
 
 namespace Gsx.BambuLabPrinter;
@@ -32,17 +35,76 @@ public class BambuLabPrinterApplicationTestModule : AbpModule
             options.IdleSessionTimeoutMinutes = 5;
         });
 
+        context.Services.AddSingleton<CapturedBambuHttpLogSink>();
         context.Services.Replace(ServiceDescriptor.Singleton<IBambuCloudClientFactory, FakeBambuCloudClientFactory>());
         context.Services.Replace(ServiceDescriptor.Singleton<IBambuPrinterClientFactory, FakeBambuPrinterClientFactory>());
     }
 }
 
+public sealed class CapturedBambuHttpLogSink
+{
+    public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
+
+    public void Clear()
+    {
+        while (Entries.TryDequeue(out _))
+        {
+        }
+    }
+}
+
+public sealed class CapturingBambuHttpLogger : ILogger<BambuCloudHttpLoggingHandler>
+{
+    private readonly CapturedBambuHttpLogSink _sink;
+    private readonly ILogger<BambuCloudHttpLoggingHandler> _inner;
+
+    public CapturingBambuHttpLogger(CapturedBambuHttpLogSink sink, ILoggerFactory loggerFactory)
+    {
+        _sink = sink;
+        _inner = loggerFactory.CreateLogger<BambuCloudHttpLoggingHandler>();
+    }
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _inner.BeginScope(state);
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(
+        LogLevel logLevel,
+        EventId eventId,
+        TState state,
+        Exception? exception,
+        Func<TState, Exception?, string> formatter)
+    {
+        _sink.Entries.Enqueue((logLevel, formatter(state, exception)));
+        _inner.Log(logLevel, eventId, state, exception, formatter);
+    }
+}
+
 public class FakeBambuCloudClientFactory : IBambuCloudClientFactory
 {
+    private readonly CapturedBambuHttpLogSink _logSink;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly IOptions<BambuLabPrinterOptions> _options;
+
+    public FakeBambuCloudClientFactory(
+        CapturedBambuHttpLogSink logSink,
+        ILoggerFactory loggerFactory,
+        IOptions<BambuLabPrinterOptions> options)
+    {
+        _logSink = logSink;
+        _loggerFactory = loggerFactory;
+        _options = options;
+    }
+
     public BambuLabCloudRequester Create(BambuLabCloudTypeEnum cloudType)
     {
-        var handler = new FakeBambuCloudHttpHandler();
-        var client = new HttpClient(handler);
+        var loggingHandler = new BambuCloudHttpLoggingHandler(
+            new CapturingBambuHttpLogger(_logSink, _loggerFactory),
+            _options)
+        {
+            InnerHandler = new FakeBambuCloudHttpHandler()
+        };
+        var client = new HttpClient(loggingHandler);
         return cloudType == BambuLabCloudTypeEnum.China
             ? new ChinaBambuLabCloudRequester(client)
             : new PublicBambuLabCloudRequester(client);

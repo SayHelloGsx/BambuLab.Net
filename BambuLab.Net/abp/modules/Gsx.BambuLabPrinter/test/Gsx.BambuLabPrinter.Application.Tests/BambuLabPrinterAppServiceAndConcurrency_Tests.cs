@@ -61,6 +61,7 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         step2.Status.ShouldBe(AccountBindResultStatus.Succeeded);
         step2.Account.ShouldNotBeNull();
         step2.Account!.UserName.ShouldBe("u_88001122");
+        step2.Account.HasValidSession.ShouldBeTrue();
         step2.Account.ConcurrencyStamp.ShouldNotBeNullOrWhiteSpace();
 
         // Verify raw secret is encrypted at rest in DB
@@ -267,5 +268,52 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         var deviceDto = await _deviceAppService.GetAsync(dev.Id);
         deviceDto.IsMqttConnected.ShouldBeTrue();
         deviceDto.IsPrinterOnline.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task BambuCloudHttpLoggingHandler_LogsRequestsAndResponses_WithSecretsRedacted()
+    {
+        var logSink = GetRequiredService<CapturedBambuHttpLogSink>();
+        logSink.Clear();
+
+        var bound = await _accountAppService.BindAsync(new CreateBambuLabAccountDto
+        {
+            Account = "audit-log@bambulab.cn",
+            CloudType = BambuLabCloudTypeEnum.China,
+            LoginMethod = BambuAccountLoginMethod.Password,
+            Password = "UltraSecretPassword#2026"
+        });
+        bound.Status.ShouldBe(AccountBindResultStatus.Succeeded);
+
+        var cloudDevices = await _deviceAppService.GetCloudDevicesAsync(bound.Account!.Id);
+        cloudDevices.Count.ShouldBe(1);
+
+        // Verify slicer settings stream reading also works intact after response buffering/logging
+        var cloudFactory = GetRequiredService<IBambuCloudClientFactory>();
+        using (var cloud = cloudFactory.Create(BambuLabCloudTypeEnum.China))
+        {
+            await cloud.LoginWithTokenAsync("stream-test-access-token-1234567890", "stream-test-refresh-token-1234567890");
+            using var slicerDoc = await cloud.GetSlicerSettingsAsync();
+            slicerDoc.RootElement.TryGetProperty("hits", out _).ShouldBeTrue();
+        }
+
+        var logs = logSink.Entries.ToArray();
+        logs.Length.ShouldBeGreaterThanOrEqualTo(6);
+
+        var joinedLogs = string.Join("\n", System.Linq.Enumerable.Select(logs, x => x.Message));
+        joinedLogs.ShouldContain("[BambuCloud HTTP >>] POST https://api.bambulab.cn/v1/user-service/user/login");
+        joinedLogs.ShouldContain("[BambuCloud HTTP <<] 200 OK");
+        joinedLogs.ShouldContain("[BambuCloud HTTP >>] GET https://api.bambulab.cn/v1/iot-service/api/user/bind");
+        joinedLogs.ShouldContain("audit-log@bambulab.cn");
+        joinedLogs.ShouldContain("00M09A35018888");
+
+        // None of the raw secrets may appear anywhere in logged messages
+        joinedLogs.ShouldNotContain("UltraSecretPassword#2026");
+        joinedLogs.ShouldNotContain("fake-cloud-access-token");
+        joinedLogs.ShouldNotContain("fake-refresh-token");
+        joinedLogs.ShouldNotContain("13572468"); // dev_access_code from /user/bind
+        joinedLogs.ShouldNotContain("stream-test-access-token-1234567890");
+        joinedLogs.ShouldNotContain("stream-test-refresh-token-1234567890");
+        joinedLogs.ShouldContain("Bearer fake****oken");
     }
 }

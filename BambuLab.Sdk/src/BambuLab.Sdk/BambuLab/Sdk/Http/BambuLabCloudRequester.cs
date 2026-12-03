@@ -337,15 +337,6 @@ public abstract class BambuLabCloudRequester : IDisposable
         }
 
         AccessTokenData = accessTokenData;
-        if (AccessTokenData.IsExpired() && !string.IsNullOrWhiteSpace(AccessTokenData.RefreshToken))
-        {
-            var refreshed = await RefreshTokenAsync(AccessTokenData.RefreshToken);
-            if (refreshed == null)
-            {
-                return false;
-            }
-        }
-
         if (AccessTokenData.IsExpired())
         {
             return false;

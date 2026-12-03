@@ -101,7 +101,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
     {
         if (_sessions.TryGetValue(BuildSessionKey(tenantId, deviceId), out var session))
         {
-            session.LastAccessedAtUtc = _clock.Now;
+            session.LastAccessedAtUtc = _clock.Now.ToUniversalTime();
             return session.Printer;
         }
 
@@ -126,7 +126,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
             existing.DeviceName = device.Name;
             existing.ConnectionMode = device.ConnectionMode;
             existing.IsPersistentAutoConnect = device.AutoConnect;
-            existing.LastAccessedAtUtc = _clock.Now;
+            existing.LastAccessedAtUtc = _clock.Now.ToUniversalTime();
             if (!existing.Printer.IsMqttConnected)
             {
                 existing.State = BambuSessionState.Connecting;
@@ -145,7 +145,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
 
         if (_sessions.TryGetValue(key, out existing))
         {
-            existing.LastAccessedAtUtc = _clock.Now;
+            existing.LastAccessedAtUtc = _clock.Now.ToUniversalTime();
             return existing.Printer;
         }
 
@@ -168,7 +168,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
             ConnectionMode = device.ConnectionMode,
             IsPersistentAutoConnect = device.AutoConnect,
             Printer = printer,
-            LastAccessedAtUtc = _clock.Now,
+            LastAccessedAtUtc = _clock.Now.ToUniversalTime(),
             State = BambuSessionState.Connecting
         };
 
@@ -208,7 +208,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         var key = BuildSessionKey(device.TenantId, device.Id);
         if (_sessions.TryGetValue(key, out var active))
         {
-            active.LastAccessedAtUtc = _clock.Now;
+            active.LastAccessedAtUtc = _clock.Now.ToUniversalTime();
             return MapSnapshotToDto(device, active.Printer, active.State, active.Printer.CurrentState);
         }
 
@@ -263,7 +263,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
     public async Task ReconcileSessionsAsync(CancellationToken cancellationToken = default)
     {
         // 1. Evict idle non-AutoConnect sessions
-        var idleCutoff = _clock.Now.AddMinutes(-Math.Max(1, _options.Value.IdleSessionTimeoutMinutes));
+        var idleCutoff = _clock.Now.ToUniversalTime().AddMinutes(-Math.Max(1, _options.Value.IdleSessionTimeoutMinutes));
         foreach (var kvp in _sessions.ToArray())
         {
             var session = kvp.Value;
@@ -353,19 +353,13 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         using var uow = uowManager.Begin(requiresNew: true, isTransactional: true);
         var account = await accountRepo.GetAsync(device.AccountId.Value, cancellationToken: cancellationToken);
         var accessToken = protector.Decrypt(account.EncryptedAccessToken);
-        var refreshToken = protector.Decrypt(account.EncryptedRefreshToken);
 
-        if (!account.HasValidSession(_clock.Now) || string.IsNullOrWhiteSpace(accessToken))
+        if (!account.HasValidSession(_clock.Now.ToUniversalTime()) || string.IsNullOrWhiteSpace(accessToken))
         {
             using var cloud = cloudFactory.Create(account.CloudType);
             AccessTokenData? refreshed = null;
 
-            if (!string.IsNullOrWhiteSpace(refreshToken))
-            {
-                refreshed = await cloud.RefreshTokenAsync(refreshToken, cancellationToken);
-            }
-
-            if (refreshed == null && account.LoginMethod == BambuAccountLoginMethod.Password)
+            if (account.LoginMethod == BambuAccountLoginMethod.Password)
             {
                 var plainPassword = protector.Decrypt(account.EncryptedPassword);
                 if (!string.IsNullOrWhiteSpace(plainPassword))

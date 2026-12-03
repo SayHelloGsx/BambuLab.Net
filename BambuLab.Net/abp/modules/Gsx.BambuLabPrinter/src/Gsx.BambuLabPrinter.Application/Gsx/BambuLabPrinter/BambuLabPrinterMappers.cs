@@ -1,3 +1,4 @@
+using System;
 using Gsx.BambuLabPrinter.Accounts;
 using Gsx.BambuLabPrinter.Devices;
 using Riok.Mapperly.Abstractions;
@@ -20,7 +21,11 @@ public partial class BambuLabAccountToDtoMapper : MapperBase<BambuLabAccount, Ba
     public override BambuLabAccountDto Map(BambuLabAccount source)
     {
         var dto = MapCore(source);
-        dto.HasValidSession = source.HasValidSession(_clock.Now);
+        if (dto.TokenExpiresAtUtc.HasValue)
+        {
+            dto.TokenExpiresAtUtc = DateTime.SpecifyKind(dto.TokenExpiresAtUtc.Value, DateTimeKind.Utc);
+        }
+        dto.HasValidSession = source.HasValidSession(_clock.Now.ToUniversalTime());
         source.MapExtraPropertiesTo(dto, MappingPropertyDefinitionChecks.None);
         return dto;
     }
@@ -28,7 +33,11 @@ public partial class BambuLabAccountToDtoMapper : MapperBase<BambuLabAccount, Ba
     public override void Map(BambuLabAccount source, BambuLabAccountDto destination)
     {
         MapCore(source, destination);
-        destination.HasValidSession = source.HasValidSession(_clock.Now);
+        if (destination.TokenExpiresAtUtc.HasValue)
+        {
+            destination.TokenExpiresAtUtc = DateTime.SpecifyKind(destination.TokenExpiresAtUtc.Value, DateTimeKind.Utc);
+        }
+        destination.HasValidSession = source.HasValidSession(_clock.Now.ToUniversalTime());
         source.MapExtraPropertiesTo(destination, MappingPropertyDefinitionChecks.None);
     }
 

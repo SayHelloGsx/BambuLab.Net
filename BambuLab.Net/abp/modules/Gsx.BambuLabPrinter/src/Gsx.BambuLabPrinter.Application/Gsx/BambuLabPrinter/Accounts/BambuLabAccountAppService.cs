@@ -229,14 +229,6 @@ public class BambuLabAccountAppService : BambuLabPrinterAppServiceBase, IBambuLa
         if (!string.IsNullOrWhiteSpace(plainAccess))
         {
             result = await cloud.LoginWithTokenAsync(plainAccess!, plainRefresh, ct);
-            if (!result.IsSuccess && !string.IsNullOrWhiteSpace(plainRefresh))
-            {
-                var refreshed = await cloud.RefreshTokenAsync(plainRefresh, ct);
-                if (refreshed != null)
-                {
-                    result = new BambuCloudLoginResult(BambuCloudLoginStatus.Succeeded, refreshed);
-                }
-            }
         }
         else
         {

@@ -19,6 +19,8 @@ public class BambuLabPrinterOptions
     public bool EnableBackgroundWorker { get; set; } = true;
     public int ReconcilePeriodMilliseconds { get; set; } = 30_000;
     public int IdleSessionTimeoutMinutes { get; set; } = 5;
+    public bool EnableHttpLogging { get; set; } = true;
+    public int MaxHttpLogBodyLength { get; set; } = 16_384;
 }
 
 public abstract class BambuLabPrinterAppServiceBase : ApplicationService
@@ -47,7 +49,9 @@ public class BambuLabPrinterApplicationModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         context.Services.AddMapperlyObjectMapper<BambuLabPrinterApplicationModule>();
-        context.Services.AddHttpClient("BambuLabCloud");
+        context.Services
+            .AddHttpClient("BambuLabCloud")
+            .AddHttpMessageHandler<BambuCloudHttpLoggingHandler>();
 
         Configure<Volo.Abp.Security.Encryption.AbpStringEncryptionOptions>(options =>
         {
