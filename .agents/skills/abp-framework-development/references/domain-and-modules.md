@@ -1,6 +1,6 @@
 # Domain model, repositories, modules, and events
 
-Read this file when designing an aggregate, adding a repository/domain service, changing module dependencies, or choosing an event boundary.
+Read this file when designing an aggregate, adding a repository, specification, or domain service, configuring module lifecycle/dependencies, or choosing an event boundary.
 
 ## Entity and aggregate selection
 
@@ -8,76 +8,113 @@ Choose the least broad ABP base type that supplies the required behavior:
 
 | Type | Use |
 |---|---|
-| `Entity<TKey>` | Child or standalone entity identity without aggregate-root semantics |
+| `Entity<TKey>` | Child entity or standalone entity identity without aggregate-root semantics |
 | `BasicAggregateRoot<TKey>` | Aggregate root that intentionally does not need extra properties or a concurrency stamp |
 | `AggregateRoot<TKey>` | Aggregate root with `IHasExtraProperties` and `IHasConcurrencyStamp` |
-| Audited aggregate-root variants | Add only the creation/modification/deletion audit fields the use case needs |
+| Audited aggregate-root variants | Add only the creation, modification, or deletion audit fields (`CreationAudited*`, `Audited*`, `FullAudited*`) the use case needs |
 
-ABP 10.6 source confirms that `AggregateRoot<TKey>` initializes `ConcurrencyStamp` and `ExtraProperties`; do not reimplement them. Constructors/factories must establish minimum valid state and accept the ID generated outside the entity. Keep the ORM constructor protected. Expose domain-language methods such as `AddLine`, `Publish`, or `Revoke`, not public state setters or mutable collection access.
+ABP 10.6's `AggregateRoot<TKey>` initializes `ConcurrencyStamp` and `ExtraProperties`; do not reimplement them.
 
-An aggregate root owns its children and enforces their uniqueness, lifecycle transitions, totals, and other invariants. A child becomes another aggregate root only when it has an independent consistency and transaction boundary. Reference external aggregates by ID; do not add navigation properties across aggregate boundaries just to simplify an EF query.
+### Constructors, encapsulation, and aggregate sizing
 
-Use a value object when equality is determined by values and the type owns validation/normalization rules. Keep value objects persistence-neutral and configure their EF representation in the provider project.
+- **Minimum valid state**: Constructors and factory methods must establish a valid aggregate and accept the ID generated outside the entity (`GuidGenerator.Create()`). Keep the parameterless ORM constructor `protected`.
+- **Internal constructors for external invariants**: When creating an aggregate requires an external check (such as tenant-scoped uniqueness via a repository), make the primary constructor `internal` and create instances through a `DomainService` (`*Manager`). That prevents application services from bypassing the check.
+- **Pragmatic encapsulation**: Prefer `private`/`protected` setters and domain-language methods (`Publish`, `Revoke`, `AddNotificationRule`, `ChangeConnection`) whenever mutation carries an invariant or side effect. Do not wrap simple properties with no business rules in ceremonial setter methods or domain services.
+- **Expose child collections read-only**: Keep child collections encapsulated behind root methods that preserve uniqueness, counts, totals, and lifecycle transitions.
+- **Keep aggregates small**: Aggregates are loaded and saved as consistency units. Keep sub-collections bounded (ideally dozens, rarely above ~100–150 items). Model unbounded or independently growing sets (e.g., registrations, audit trails, print job logs, telemetry history) as separate aggregate roots referencing the parent by ID to avoid memory pressure and optimistic-concurrency contention.
+- **Reference other aggregates by ID**: Never add navigation properties across aggregate boundaries just to simplify a join query; join by ID in a repository/application query instead.
+- **Value objects**: Derive from `ValueObject` when equality is value-based and the type owns normalization/validation rules. Keep value objects immutable and persistence-neutral; configure EF Core owned/complex mappings in `.EntityFrameworkCore`.
 
 ## Domain services
 
-Place a stateless domain service in Domain when a rule spans aggregates or needs a domain-facing dependency such as a repository, clock, setting abstraction, or capability provider. Name it with domain language, commonly `*Manager`; accept and return domain values/entities, not DTOs.
+Place a stateless `DomainService` (commonly named `*Manager`) in Domain when a business rule spans multiple aggregates or requires a domain-facing dependency (repository, `IClock`, `IGuidGenerator`, capability/policy abstraction).
 
-- Put an invariant in the entity when it only needs that aggregate's state.
-- Pass actor ID, tenant ID, and granted capability facts from Application. Do not make domain rules depend on authentication/UI concepts such as `CurrentUser`.
-- Use `GuidGenerator` and `Clock` available from `DomainService`.
-- Do not use a domain service as a transaction script, mapping layer, or app-service proxy.
+- **Entity vs DomainService**: If a rule only needs the aggregate's own state, put it on the entity/root.
+- **Domain language & types**: Accept and return domain entities and values, never DTOs.
+- **No hidden persistence**: Factory methods on a domain service (e.g., `CreateAsync(...)`) must construct and return the valid entity — **do not** call `InsertAsync` inside them. Similarly, mutating domain-service methods should accept loaded entity instances (not raw IDs) and **must not** call `UpdateAsync`. Leave persistence calls to the application service so one use case does not trigger redundant database reads or premature writes.
+- **No UI/auth coupling**: Pass actor ID, tenant ID, or capability facts from Application rather than making domain rules depend on `CurrentUser` or HTTP context.
+- Reuse `GuidGenerator` and `Clock` exposed by `DomainService`; avoid `Guid.NewGuid()` and `DateTime.UtcNow`.
 
-## Repositories and specifications
+## Repositories, loading strategies, and specifications
 
-Define a custom repository interface in Domain only for a meaningful domain query/operation. Keep signatures provider-neutral: no EF types, `IQueryable`, tracking objects, or provider exceptions in the interface. Implement EF-specific code in EntityFrameworkCore.
+Define a custom repository interface in Domain only for meaningful domain queries or persistence operations. Keep interfaces provider-neutral: no EF Core types, `IQueryable`, tracking APIs, or provider exceptions.
 
-- Use one repository per aggregate root. Modify children through the root.
-- Generic `IRepository<TEntity, TKey>` is enough for simple aggregate persistence.
-- ABP officially exposes `GetQueryableAsync()` from `IRepository`; using it inside an application-service UOW is supported for ordinary applications. Execute it asynchronously through the repository's `AsyncExecuter` or the installed provider integration.
-- Do not confuse that convenience with a domain contract: never return `IQueryable` from a custom repository/application interface. Encapsulate complex/reusable/provider-specific queries in the provider implementation.
-- Reusable modules that must support stores without `IQueryable` may depend on `IBasicRepository`; ordinary EF Core/MongoDB applications can normally use `IRepository`.
-- Preserve ABP's `includeDetails` convention: single-item loads normally include details; list queries normally do not unless requested.
-- Accept `CancellationToken cancellationToken = default` on custom async methods and use the provider repository's cancellation-token helper.
-- Use a `Specification<TEntity>` only when a predicate is genuinely reusable and provider-compatible; do not hide one-off application filtering behind a specification.
+### Repository usage and registration
 
-`AddDefaultRepositories()` creates defaults for aggregate roots. `includeAllEntities: true` is an explicit compatibility/infrastructure choice, not permission to mutate aggregate children directly. This repository currently uses it in the ShortLink EF module; do not copy or remove it without auditing consumers and tests. The Subscription module explicitly registers aggregate-root repositories.
+- One repository per aggregate root; mutate child entities through their root.
+- Generic `IRepository<TEntity, TKey>` is sufficient for standard aggregate CRUD. Reusable modules targeting non-LINQ stores may depend on `IBasicRepository<TEntity, TKey>`.
+- ABP exposes `GetQueryableAsync()` on `IRepository`; using it inside an application-service UOW is supported for ordinary queries when executed asynchronously via `AsyncExecuter`. Never return `IQueryable` from a custom repository or application contract.
+- **Custom repository override pitfall**: If a custom repository overrides base `EfCoreRepository` methods (such as `WithDetailsAsync`), register it with `options.AddRepository<TEntity, TCustomRepository>()` inside `AddAbpDbContext`. Otherwise consumers injecting generic `IRepository<TEntity, TKey>` bypass the override.
+- `AddDefaultRepositories()` creates default repositories for aggregate roots only. Use `includeAllEntities: true` only for deliberate compatibility needs, never to mutate child entities directly. In `Gsx.BambuLabPrinter.EntityFrameworkCore`, aggregate repositories are registered explicitly via `options.AddRepository<...>()`.
+- Accept `CancellationToken cancellationToken = default` on custom async repository methods and forward `GetCancellationToken(cancellationToken)` in EF Core implementations.
 
-## Modules and dependency direction
+### Loading related data
 
-Each module class declares direct runtime dependencies with `[DependsOn]`, and project references must describe the same graph. Do not rely on a transitive dependency as if it were direct.
+- **Eager loading (preferred for aggregate details)**:
+  - `WithDetailsAsync(x => x.Children)` only supports top-level property selectors (no `ThenInclude`).
+  - For nested `Include`/`ThenInclude` graphs, configure `AbpEntityOptions.DefaultWithDetailsFunc` inside `AddAbpDbContext` (as `Gsx.BambuLabPrinter` does for `Device.NotificationRules`) or override `WithDetailsAsync()` in a custom repository.
+  - Preserve ABP's `includeDetails` convention: single-entity reads (`GetAsync`, `FindAsync`) default to `includeDetails: true`; list reads (`GetListAsync`) default to `includeDetails: false`.
+- **Explicit loading**: Use `EnsureCollectionLoadedAsync(entity, x => x.Children)` or `EnsurePropertyLoadedAsync(entity, x => x.Ref)` when details are only needed conditionally. Both are idempotent and avoid loading unused graphs on every fetch.
+- **Lazy loading**: Avoid EF Core lazy-loading proxies. They issue synchronous blocking DB calls, hide N+1 queries, and fail unpredictably once a UOW/DbContext closes.
 
-`AdditionalAssembly` is a documented escape hatch when several assemblies intentionally form one module. Official guidance still prefers giving the assembly its own module and using `[DependsOn]`; never use `AdditionalAssembly` to hide an incorrect layer or surface dependency.
+### Specifications
 
-- Domain.Shared has no dependency on Domain.
-- Domain depends only on Domain.Shared and domain-level abstractions.
-- Application.Contracts depends on Domain.Shared, not Domain.
-- Application depends on its contracts and Domain.
-- HttpApi depends on contracts and delegates through service interfaces.
-- EF Core depends on Domain and implements its persistence abstractions.
-- Hosts compose application, HTTP API, provider, authentication, and UI modules.
+Use `Specification<TEntity>` when a domain predicate is reused across queries/invariants and translates cleanly to the database provider (do not hide one-off UI search filters behind specifications).
 
-Reusable modules configure their own services, options, virtual files, mappings, and contributors. Middleware and provider selection belong in the final host. Expose intentional customization through options or virtual public/protected methods; do not make every private implementation detail an extension point.
+- **Composite specification pitfall**: `Specification<T>` defines an implicit conversion to `Expression<Func<T, bool>>`, but composing specifications with `.And(...)`, `.Or(...)`, or `.Not()` returns `ISpecification<T>`. C# does not permit implicit user-defined conversions from interfaces, so call `.ToExpression()` explicitly when passing a composed specification to LINQ (`Where(spec.ToExpression())`).
 
-When one business module needs another:
+## Modules, lifecycle, and dependency direction
 
-1. Use the other module's public application contract for a synchronous use case when runtime coupling is intended.
-2. Use a small distributed ETO for an asynchronous integration boundary or future service split.
-3. Use IDs or a narrow domain-facing abstraction when only identity/capability is required.
-4. Keep the dependency one-way; never reach into another module's entity, repository, `DbContext`, or internal app service.
+Each module class declares direct runtime dependencies with `[DependsOn]`, matching the project reference graph. Never rely on transitive references as if they were direct.
+
+### Module lifecycle (`AbpModule`)
+
+ABP executes lifecycle methods in dependency order (leaf dependencies first during startup, reverse order on shutdown). Prefer the `*Async` overloads when performing async work:
+
+1. `PreConfigureServices` / `PreConfigureServicesAsync` — run before `ConfigureServices`; use `PreConfigure<TOptions>`, `AddConventionalRegistrar(...)`, `IMvcBuilder.AddApplicationPartIfNotExists(...)`, and provider switches.
+2. `ConfigureServices` / `ConfigureServicesAsync` — register services, mappers, options, VFS, localization, repositories, and contributors.
+3. `PostConfigureServices` / `PostConfigureServicesAsync` — inspect or adjust registrations made by other modules.
+4. `OnPreApplicationInitialization` / `OnPreApplicationInitializationAsync`
+5. `OnApplicationInitialization` / `OnApplicationInitializationAsync` — host configures ASP.NET Core middleware pipeline; reusable modules register background workers (`await context.AddBackgroundWorkerAsync<TWorker>()`).
+6. `OnPostApplicationInitialization` / `OnPostApplicationInitializationAsync`
+7. `OnApplicationShutdown` / `OnApplicationShutdownAsync` — gracefully dispose long-lived runtime connections or sessions (e.g., disconnecting MQTT/SDK sessions).
+
+Set `SkipAutoServiceRegistration = true` only when a module intentionally disables conventional DI scanning for its assembly. `AdditionalAssembly` is an escape hatch when multiple assemblies intentionally form one module; prefer giving each assembly its own `AbpModule` and `[DependsOn]`.
+
+### Layer direction and cross-module boundaries
+
+- `Domain.Shared` → no dependency on `Domain`.
+- `Domain` → `Domain.Shared` and domain-level abstractions only.
+- `Application.Contracts` → `Domain.Shared` (never `Domain`).
+- `Application` → `Application.Contracts` + `Domain`.
+- `HttpApi` → `Application.Contracts` (never concrete `Application`).
+- `HttpApi.Client` → `Application.Contracts`.
+- `EntityFrameworkCore` → `Domain`.
+- `Web` → `Application.Contracts` (and `HttpApi` if self-hosted in-process; hosts may alternatively supply `HttpApi.Client`).
+- Hosts compose application, HTTP API, provider, auth, and UI modules. Reusable modules must never call host middleware APIs or depend on a host.
+
+When one business module needs another, choose the lowest-coupling integration that fits:
+
+1. **ID reference or narrow domain-facing abstraction** (e.g., `IExternalUserLookupServiceProvider`) when only identity or capability lookup is needed.
+2. **Distributed event ETO** (`IDistributedEventBus`) for asynchronous eventual consistency or future microservice extraction.
+3. **Public `Application.Contracts` or `[IntegrationService]`** for synchronous cross-module calls when runtime coupling is intentional.
+4. Never reach into another module's entity, repository, `DbContext`, or internal application service. Keep dependencies strictly acyclic.
+
+Module isolation ranges from tightly coupled feature modules (sharing one host DB via `[ReplaceDbContext]`), to bounded-context modules (own schema or separate DB with `[ConnectionStringName]`), to reusable/generic modules and dynamic plugins (`PlugInSources`). Match the isolation level to actual deployment and ownership boundaries rather than over-splitting prematurely.
 
 ## Domain and integration events
 
-An aggregate may register local/distributed events with `AddLocalEvent` and `AddDistributedEvent`. ABP's EF Core `AbpDbContext` collects these events from changed entities during `SaveChanges`.
+An aggregate registers events via `AddLocalEvent(...)` and `AddDistributedEvent(...)` (from `BasicAggregateRoot`). `AbpDbContext` collects and publishes them during `SaveChanges` / UOW completion.
 
-- Local events are in-process and may participate in the current UOW. Use them for behavior that belongs to the same application boundary.
-- Distributed events cross module/service boundaries. The default `LocalDistributedEventBus` also runs in-process, so test the configured broker separately. Use stable event names and serialization-safe ETOs; never serialize entities, lazy-loading proxies, or request-scoped services.
-- Treat distributed delivery as retryable. Handlers must be idempotent and tolerate duplicate/out-of-order delivery where the transport permits it.
-- Events published inside a UOW are deferred to UOW completion by default. Keep that behavior unless immediate publication is explicitly required.
-- Configure transactional outbox/inbox in the actual host/provider when database state and messages must be coordinated. Merely calling `IDistributedEventBus` does not prove durable delivery.
-- Do not perform irreversible external work from an aggregate method. Record intent with an event and execute it at the correct post-commit/retryable boundary.
+- **Local events (`ILocalEventBus`)**: In-process handlers that participate in the current UOW by default. Use for same-bounded-context side effects. Built-in entity events (`EntityCreatedEventData<T>`, `EntityUpdatedEventData<T>`, `EntityDeletedEventData<T>`, `EntityChangedEventData<T>`) are published automatically for tracked changes.
+- **Distributed events (`IDistributedEventBus`)**: Cross-module or cross-service integration using serialization-safe ETOs annotated with stable `[EventName("...")]`. Never put entities, proxies, or DI services in an ETO.
+  - Built-in automatic entity ETOs (`EntityCreatedEto<T>`, `EntityUpdatedEto<T>`, `EntityDeletedEto<T>`) are opt-in via `AbpDistributedEntityEventOptions.AutoEventSelectors` (prefer explicit domain/integration ETOs over broadcasting raw entity changes unless consumers truly need full entity sync).
+  - ABP's default `LocalDistributedEventBus` runs in-process inside the publisher's UOW; always test real broker semantics separately.
+  - Events published inside a UOW defer until UOW completion by default (`onUnitOfWorkComplete: true`). Keep this default so rolled-back transactions do not emit ghost events.
+  - Configure Transactional Outbox/Inbox in the host when DB state and broker delivery must be durable; always make handlers idempotent and tolerant of retries/duplicates.
+  - Never execute irreversible external side effects (sending notifications, charging cards, remote device commands) directly inside an aggregate method — record intent as an event or orchestrate post-commit.
 
 ## Official ABP 10.6 sources
 
-- Docs: [DDD](https://abp.io/docs/10.6/framework/architecture/domain-driven-design), [entities](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/entities), [repositories](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/repositories), [domain services](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/domain-services), [modularity](https://abp.io/docs/10.6/framework/architecture/modularity/basics), [event bus](https://abp.io/docs/10.6/framework/infrastructure/event-bus).
-- Source: [`AggregateRoot<TKey>`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Ddd.Domain/Volo/Abp/Domain/Entities/AggregateRoot.cs), [`BasicAggregateRoot<TKey>`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Ddd.Domain/Volo/Abp/Domain/Entities/BasicAggregateRoot.cs), and [`AbpDbContext` event collection](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.EntityFrameworkCore/Volo/Abp/EntityFrameworkCore/AbpDbContext.cs).
+- Docs: [DDD](https://abp.io/docs/10.6/framework/architecture/domain-driven-design), [entities](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/entities), [repositories](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/repositories), [domain services](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/domain-services), [specifications](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/specifications), [modularity](https://abp.io/docs/10.6/framework/architecture/modularity/basics), [event bus](https://abp.io/docs/10.6/framework/infrastructure/event-bus).
+- Source: [`AggregateRoot<TKey>`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Ddd.Domain/Volo/Abp/Domain/Entities/AggregateRoot.cs), [`AbpModule`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Core/Volo/Abp/Modularity/AbpModule.cs), [`AbpDbContext`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.EntityFrameworkCore/Volo/Abp/EntityFrameworkCore/AbpDbContext.cs).

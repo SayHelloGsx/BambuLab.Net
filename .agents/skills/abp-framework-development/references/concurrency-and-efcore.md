@@ -1,17 +1,17 @@
-# Concurrency, EF Core, migrations, and tests
+# Concurrency, EF Core, data filters, and migrations
 
-Read this file before implementing an update/delete contract, batch mutation, EF Core mapping/repository, migration, data seed, or persistence test.
+Read this file before implementing an update/delete contract, bulk mutation, EF Core mapping, custom data filter, repository, multi-DbContext integration, migration, or data seeder.
 
 ## Why the concurrency assignment is required
 
 `AggregateRoot<TKey>` implements `IHasConcurrencyStamp`. In ABP 10.6:
 
 1. `ConfigureByConvention()` maps `ConcurrencyStamp` as an EF Core concurrency token.
-2. Before saving a modified/deleted entity, `AbpDbContext.UpdateConcurrencyStamp` copies the entity's current stamp into EF's `OriginalValue`.
-3. ABP generates a new stamp for the outgoing row.
-4. EF includes the original stamp in the update predicate; a zero-row update becomes `DbUpdateConcurrencyException`, which ABP wraps as `AbpDbConcurrencyException`.
+2. Before saving a modified/deleted entity, `AbpDbContext.UpdateConcurrencyStamp` copies the entity's current `ConcurrencyStamp` into EF Core's `OriginalValue`.
+3. ABP generates a new stamp for the outgoing write.
+4. EF Core appends `WHERE ConcurrencyStamp = @originalStamp`; a zero-row affected result raises `DbUpdateConcurrencyException`, which ABP wraps as `AbpDbConcurrencyException` (HTTP `409 Conflict`).
 
-Therefore, the client stamp must be assigned to the loaded entity before save. A detached DTO comparison or newly generated application stamp is not the standard ABP flow.
+Therefore, the client-supplied stamp **must** be assigned to the loaded entity before saving. Comparing stamps on a detached DTO or generating a new stamp in application code does not replace EF Core's atomic concurrency token check.
 
 ## Required mutation contract
 
@@ -32,24 +32,27 @@ public virtual async Task<OrderDto> UpdateAsync(Guid id, UpdateOrderDto input)
     order.ChangeShippingAddress(input.ShippingAddress);
 
     await _orderRepository.UpdateAsync(order, autoSave: true);
-    return OrderMapper.ToDto(order);
+    return ObjectMapper.Map<Order, OrderDto>(order);
 }
 ```
 
-- Return `ConcurrencyStamp` in every read/output DTO used to initiate a later mutation.
-- Require it in update/action DTOs, normally through `IHasConcurrencyStamp`.
-- Assign it explicitly before invoking allowed behavior and saving.
-- Save before mapping when the response must contain the newly generated stamp (`autoSave: true` or ambient `SaveChangesAsync`).
-- Saving only flushes the current UOW; it does not commit the ambient transaction, and a later failure can still roll the operation back.
-- For stale-delete protection, accept a version input, assign its stamp to the loaded entity, and delete that entity.
-- Never regenerate the input stamp, silently replace it with the current database value, or retry a conflict automatically.
-- Let `AbpDbConcurrencyException` propagate through the configured conflict response. If the module translates it, preserve conflict status/semantics and test that contract; a default `BusinessException` mapping is not equivalent.
+- Return `ConcurrencyStamp` in every read/output DTO used to initiate a subsequent mutation.
+- Require it in update and state-changing action DTOs (typically via `IHasConcurrencyStamp` or a dedicated `ConcurrencyStampInputDto`).
+- Assign `entity.ConcurrencyStamp = input.ConcurrencyStamp` explicitly before domain mutations and persistence.
+- Save before mapping (`autoSave: true` or `CurrentUnitOfWork.SaveChangesAsync()`) whenever the response must return the newly generated stamp. Remember that saving flushes the current UOW without committing the ambient transaction.
+- For stale-delete protection, accept a version/stamp input, assign it to the loaded entity, and delete that entity.
+- Never regenerate the input stamp, silently overwrite it with the database value, swallow `AbpDbConcurrencyException`, or retry conflicts blindly.
+- Preserve `409 Conflict` semantics even if a module customizes concurrency error formatting.
 
-A manual pre-comparison may improve an error message but is not a substitute for the EF concurrency token during the write. Bulk methods, `ExecuteUpdate`/`ExecuteDelete`, raw SQL, and provider bulk libraries may bypass ABP's tracked-entity flow; do not use them where per-row concurrency is required without an equivalent checked predicate and affected-row assertion.
+## Bulk operations, direct delete, and hard delete
 
-## EF Core mapping
+- **`DeleteDirectAsync(predicate)`**: Executes EF Core's `ExecuteDeleteAsync` directly against the database without loading entities. It **bypasses** EF Core change tracking, `ISoftDelete`, entity audit logging, `ConcurrencyStamp` checks, and local/distributed entity events. Use it only for high-volume operational cleanup where those behaviors are explicitly not wanted — and verify multi-tenancy filter translation.
+- **`ExecuteUpdateAsync` / `ExecuteDeleteAsync` / raw SQL**: Same caveat — never use where per-row optimistic concurrency, soft-delete, audit history, or domain events are required unless you explicitly include checked version predicates and assert affected rows.
+- **`HardDeleteAsync(...)`**: Physically deletes entities implementing `ISoftDelete` while still participating in the repository/UOW pipeline. Use only under an explicit data-retention or purge policy.
 
-Keep all EF Core concerns in the provider project. For every mapped ABP entity:
+## EF Core entity mapping
+
+Keep all EF Core mappings, `DbContext` types, migrations, and custom EF repositories in `.EntityFrameworkCore`. Call `ConfigureByConvention()` once before custom configuration on every mapped ABP entity:
 
 ```csharp
 builder.Entity<Order>(b =>
@@ -62,46 +65,72 @@ builder.Entity<Order>(b =>
 });
 ```
 
-Call `ConfigureByConvention()` once before custom mapping. ABP 10.6 uses it for concurrency stamp, extra properties, auditing, soft delete, and multi-tenancy conventions. Do not add a competing row-version/concurrency mapping unless the provider design deliberately replaces the string stamp and is covered by integration tests.
+- `ConfigureByConvention()` configures `ConcurrencyStamp`, `ExtraProperties` (JSON column), audit properties, `IsDeleted`, and `TenantId`. Do not add a competing row-version concurrency token unless the design deliberately replaces the string stamp and is covered by integration tests.
+- Map table names/schemas through the module's `*DbProperties`.
+- Configure string max lengths (reusing `Domain.Shared` `*Consts`), required constraints, owned/complex value objects, cascade/restrict delete behavior, unique constraints, and indexes explicitly.
+- Include `TenantId` (and soft-delete filter predicates where unique-among-active semantics apply) in unique indexes on multi-tenant entities.
+- Map parent-child relationships within an aggregate (`HasMany`/`WithOne`); use ID-only scalar properties between separate aggregates.
+- **Object / Module Entity Extensions**: By default, `ExtraProperties` persist in a single JSON column. When an extended property on a pre-built module entity needs SQL indexing or LINQ filtering, map it to a real column via `ObjectExtensionManager.Instance.MapEfCoreProperty(...)` in the host/EF Core extension mappings class and create a migration.
+- **PostgreSQL + SQLite parity**: `Gsx.BambuLabPrinter` runs PostgreSQL (`Npgsql`) in hosts (currently setting `AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true)` in host `PreConfigureServices`) and SQLite in EF Core tests. Review filtered indexes, `DateTime` kinds, collation, case sensitivity, and raw SQL against PostgreSQL — a passing SQLite test does not prove PostgreSQL compatibility.
 
-- Map table/schema through the module's `*DbProperties`.
-- Configure lengths, required fields, value objects/owned types, delete behavior, unique constraints, and indexes explicitly.
-- Include `TenantId` and relevant visibility/filter columns in uniqueness and query indexes when semantics require tenant scoping.
-- Configure relationships within an aggregate; use ID-only references between aggregates.
-- Review provider-specific filtered indexes and SQL against PostgreSQL production and SQLite tests. A SQLite-only passing test does not prove PostgreSQL syntax/semantics.
+## DbContext, repositories, and tracking
 
-## DbContext and repositories
+- Register the module `DbContext` with `context.Services.AddAbpDbContext<TDbContext>(...)`.
+- Prefer `AddDefaultRepositories()` (aggregate roots only) or explicit `options.AddRepository<TEntity, TRepository>()` registrations. Use `includeAllEntities: true` only for deliberate compatibility needs.
+- **Current repo pattern**: `BambuLabPrinterEntityFrameworkCoreModule` explicitly registers aggregate-root repositories (`BambuLabAccount`, `Device`, `BambuLabPrinterUser`) with `options.AddRepository<...>()` and configures `options.Entity<Device>(o => o.DefaultWithDetailsFunc = query => query.Include(x => x.NotificationRules))`.
+- Inside custom EF repositories, use `GetDbSetAsync()`, `GetQueryableAsync()`, `WithDetailsAsync()`, and `GetCancellationToken(cancellationToken)`.
+- **No-tracking read queries**: Use `using (repository.DisableTracking())` or `.AsNoTracking()` strictly for read-only projections/queries whose results will never be mutated. Always load tracked aggregates for commands.
+- Allow-list dynamic sorting fields and append a deterministic tie-breaker (such as `Id`) for stable paging.
 
-- Register the module `DbContext` with `AddAbpDbContext`.
-- Prefer `AddDefaultRepositories()` for aggregate roots. Use `includeAllEntities: true` only for a known compatibility need; it must not legitimize child-entity mutation.
-- Register custom repository implementations with `AddRepository<TEntity, TRepository>()`.
-- Inside an EF repository, use `GetDbSetAsync`, `GetQueryableAsync`, `WithDetailsAsync`, and `GetCancellationToken(cancellationToken)`.
-- Keep `IQueryable`, `DbSet`, EF expressions tied to provider-only types, and `DbContext` out of application contracts/domain interfaces.
-- Make read-only queries no-tracking only when their result will not be mutated. Load a tracked aggregate for commands.
-- Allow-list sorting fields and append a stable tie-breaker for paging.
-- Preserve ABP data filters unless a narrow, authorized operation explicitly disables one.
+## Custom global data filters
 
-This repository has an intentional difference to remember: `SayHello.ShortLink.EntityFrameworkCore` currently enables `includeAllEntities: true`, while `SayHello.Subscription.EntityFrameworkCore` registers aggregate repositories explicitly. Do not normalize either approach incidentally.
+To add a toggleable ABP data filter (e.g., `IIsActive`) on top of `ISoftDelete` and `IMultiTenant`:
+
+1. Define the marker interface in `.Domain` (or `.Domain.Shared`).
+2. Override `ShouldFilterEntity<TEntity>(IMutableEntityType)` and `CreateFilterExpression<TEntity>()` in `AbpDbContext`:
+
+```csharp
+protected virtual bool IsActiveFilterEnabled => DataFilter?.IsEnabled<IIsActive>() ?? true;
+
+protected override bool ShouldFilterEntity<TEntity>(IMutableEntityType entityType)
+    => typeof(IIsActive).IsAssignableFrom(typeof(TEntity)) || base.ShouldFilterEntity<TEntity>(entityType);
+
+protected override Expression<Func<TEntity, bool>> CreateFilterExpression<TEntity>()
+{
+    var expression = base.CreateFilterExpression<TEntity>();
+
+    if (typeof(IIsActive).IsAssignableFrom(typeof(TEntity)))
+    {
+        Expression<Func<TEntity, bool>> activeFilter =
+            e => !IsActiveFilterEnabled || EF.Property<bool>(e, nameof(IIsActive.IsActive));
+
+        expression = expression == null
+            ? activeFilter
+            : QueryFilterExpressionHelper.CombineExpressions(expression, activeFilter);
+    }
+
+    return expression;
+}
+```
+
+- Always call `base.CreateFilterExpression<TEntity>()` and merge with `QueryFilterExpressionHelper.CombineExpressions(...)` so built-in `ISoftDelete` and `IMultiTenant` filters remain intact.
+- Remember that EF Core global query filters **do not** apply to raw SQL (`FromSqlRaw`), stored procedures, or `IgnoreQueryFilters()`.
+
+## Single-DB vs separate-DB module integration
+
+- **Merged single database (most modular monoliths)**: Expose `I<Module>DbContext` (`[ConnectionStringName]`) in the module. In the host's unified `DbContext`, implement `I<Module>DbContext`, decorate with `[ReplaceDbContext(typeof(I<Module>DbContext))]`, and call `builder.Configure<Module>()` inside `OnModelCreating`. This enables single-transaction commits across modules and a unified migration history.
+- **Separate database per module**: Keep a dedicated `DbContext` with `[ConnectionStringName("ModuleName")]`, configure its provider via `AbpDbContextOptions.Configure<TModuleDbContext>(...)`, generate migrations targeting `--context` and `--output-dir`, and register a module `IDbSchemaMigrator`.
 
 ## Migrations and data seeding
 
-When the persistent model changes, locate the host migration project and design-time factory before invoking `dotnet ef`. Generate a new migration, inspect every operation, and ensure the host `DbContext` includes the module mapping. Never rewrite a migration already applied to shared environments.
+- Locate the host migration project(s) and design-time `IDesignTimeDbContextFactory` before running `dotnet ef migrations add`. In `Gsx.BambuLabPrinter`, check both `HttpApi.Host` and `Web.Unified` migration contexts when the model changes.
+- Inspect every generated migration operation (indexes, nullability, column types, default values, destructive drops). Never rewrite migrations already applied to shared environments.
+- **Production migration safety**: Avoid running EF Core schema migrations automatically inside multi-instance web/API host startup in production (avoids DDL privileges in runtime accounts and concurrent startup migration races). Prefer a dedicated `DbMigrator` console/job that applies schema migrations across host and tenant databases and runs `IDataSeeder`.
+- **Idempotent seeding (`IDataSeedContributor`)**: Always check existence before inserting, use deterministic IDs only when cross-referenced, honor `DataSeedContext.TenantId` via `CurrentTenant.Change(context.TenantId)`, and never assume a database is empty solely from an unrelated table count.
 
-Use `IDataSeedContributor` for repeatable seed behavior. Seeders must be idempotent, use stable IDs only when cross-referenced, honor `DataSeedContext.TenantId`/`CurrentTenant.Change`, and avoid assuming an empty database solely from an unrelated table count. Prefer the DbMigrator flow when the solution uses it so migrations and seed contributors run together.
-
-## Test checklist
-
-- Domain: constructors and behavior methods reject invalid state and preserve child/root invariants.
-- Application: automatic validation runs through the proxied interface; permission and ownership failures are distinct; output DTOs expose only allowed data.
-- Tenant/filter: host, tenant A, tenant B, disabled filters, and soft-deleted rows behave intentionally.
-- Concurrency: read one aggregate twice, commit writer A, submit writer B's original stamp, and assert `AbpDbConcurrencyException` or the explicitly mapped 409 contract. Assert writer A's response contains a changed stamp.
-- EF Core: run custom query/mapping/filter tests with the module's SQLite integration base, plus a PostgreSQL-focused test for provider-specific SQL/index/locking behavior.
-- HTTP: verify routes, status codes, serialization, and Admin/Public isolation when the contract changes.
-- Worker/job: disable automatic execution in unrelated tests and invoke the unit of work/idempotency path deterministically.
-
-Prefer ABP integrated tests with real DI and SQLite over mocking internal repositories. Mock only true external systems or narrow process boundaries.
+See [testing ABP modules](./testing.md) for the complete EF Core, SQLite, concurrency, and filter test workflow.
 
 ## Official ABP 10.6 sources
 
-- Docs: [concurrency](https://abp.io/docs/10.6/framework/infrastructure/concurrency-check), [EF Core](https://abp.io/docs/10.6/framework/data/entity-framework-core), [EF Core best practices](https://abp.io/docs/10.6/framework/architecture/best-practices/entity-framework-core-integration), [repositories](https://abp.io/docs/10.6/framework/architecture/domain-driven-design/repositories), [data seeding](https://abp.io/docs/10.6/framework/infrastructure/data-seeding), [integration tests](https://abp.io/docs/10.6/testing/integration-tests).
-- Source: [`AggregateRoot<TKey>`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Ddd.Domain/Volo/Abp/Domain/Entities/AggregateRoot.cs), [`ConfigureByConvention` and `TryConfigureConcurrencyStamp`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.EntityFrameworkCore/Volo/Abp/EntityFrameworkCore/Modeling/AbpEntityTypeBuilderExtensions.cs), and [`AbpDbContext.UpdateConcurrencyStamp`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.EntityFrameworkCore/Volo/Abp/EntityFrameworkCore/AbpDbContext.cs).
+- Docs: [concurrency](https://abp.io/docs/10.6/framework/infrastructure/concurrency-check), [EF Core](https://abp.io/docs/10.6/framework/data/entity-framework-core), [EF Core best practices](https://abp.io/docs/10.6/framework/architecture/best-practices/entity-framework-core-integration), [data filtering](https://abp.io/docs/10.6/framework/infrastructure/data-filtering), [object extensions](https://abp.io/docs/10.6/framework/architecture/modularity/extending/customizing-application-modules-extending-entities), [data seeding](https://abp.io/docs/10.6/framework/infrastructure/data-seeding).
+- Source: [`AggregateRoot<TKey>`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Ddd.Domain/Volo/Abp/Domain/Entities/AggregateRoot.cs), [`AbpEntityTypeBuilderExtensions`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.EntityFrameworkCore/Volo/Abp/EntityFrameworkCore/Modeling/AbpEntityTypeBuilderExtensions.cs), [`AbpDbContext`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.EntityFrameworkCore/Volo/Abp/EntityFrameworkCore/AbpDbContext.cs), [`EfCoreRepository`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.EntityFrameworkCore/Volo/Abp/Domain/Repositories/EntityFrameworkCore/EfCoreRepository.cs).

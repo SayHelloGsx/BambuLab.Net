@@ -1,14 +1,16 @@
-# Infrastructure services, background execution, and hosting
+# Infrastructure services, security, background execution, and hosting
 
-Read this file when using ABP DI/interception, time, options, settings, features, caching, distributed locks, background jobs/workers, exception localization, or HTTP/host composition.
+Read this file when working with ABP DI/interception, localization/VFS, encryption/auth/blob storage, options/settings/features, distributed events/outbox/inbox, caching, distributed locking, background jobs/workers, or host startup and middleware composition.
 
-## Framework primitives and interception
+## DI, conventional registration, and interception
 
-- Use `Clock`/`IClock`, `GuidGenerator`/`IGuidGenerator`, `CurrentUser`, and `CurrentTenant` rather than static system APIs or ambient globals.
-- Prefer conventional registration through ABP base classes and dependency marker interfaces. Use explicit registrations for implementation selection/replacement, mapper instances, options, decorators, or intentional lifetimes.
-- Reuse `CancellationTokenProvider.Token` where a base class exposes it, and propagate the token to repositories, caches, locks, jobs, and external calls.
-- Automatic authorization, validation, UOW, and service-method auditing depend on DI interception; entity audit properties are applied by the persistence integration. Invoke the service through its injected interface or an interceptable virtual method, since direct construction/self-invocation can bypass interceptors.
-- Reusable modules configure services in `ConfigureServices` and register startup contributors/workers in the appropriate initialization hook. The final host owns middleware order, provider selection, authentication, database implementation, and deployment-specific options.
+- Use `Clock`/`IClock`, `GuidGenerator`/`IGuidGenerator`, `CurrentUser`, and `CurrentTenant` instead of static system APIs or ambient globals.
+- Prefer ABP conventional DI (`ApplicationService`, `DomainService`, `ITransientDependency`, `IScopedDependency`, `ISingletonDependency`).
+- **Default interface-exposure suffix rule**: ABP exposes a class by itself plus any interface whose name ends with a suffix of the class name (e.g., `PdfExporter` automatically exposes `IPdfExporter` and `IExporter`, **not** `ICanExport`). Use `[ExposeServices(typeof(...))]` or register a `ConventionalRegistrarBase` in `PreConfigureServices` (as `Gsx.BambuLabPrinter` does for `IBambuNotificationProvider`) when interfaces do not share a suffix.
+- **`[Dependency]` precedence**: `[Dependency(Lifetime = ..., TryRegister = true, ReplaceServices = true)]` takes precedence over `I*Dependency` marker interfaces.
+- **Keyed DI services (ABP 8.1+)**: Use `[ExposeKeyedService<TService>("key")]` on conventional classes to expose native .NET keyed services cleanly.
+- Automatic authorization, validation, UOW, and action auditing depend on DI interception; resolve services through DI and invoke via interface or `virtual` method.
+- Reuse `CancellationTokenProvider.Token` when a contract omits a `CancellationToken` parameter.
 
 ## Options, settings, features, permissions, and invariants
 
@@ -16,92 +18,117 @@ Use the mechanism that matches the question:
 
 | Mechanism | Answers | Typical API |
 |---|---|---|
-| Options/configuration | How is this process deployed/configured? | `IOptions<T>` / `Configure<T>` |
-| Setting | What mutable value applies at global, tenant, or user scope? | `ISettingProvider`; `ISettingManager` only in management paths |
-| Feature | Is this tenant/customer capability enabled, or what limit was purchased? | `IFeatureChecker`, `[RequiresFeature]` |
+| Options / Configuration | How is this process deployed or tuned? | `IOptions<T>` / `Configure<T>` |
+| Setting | What mutable value applies at global, tenant, or user scope? | `ISettingProvider` (read); `ISettingManager` (management only) |
+| Feature | Is a tenant/edition capability enabled or what quota applies? | `IFeatureChecker`, `[RequiresFeature]` |
 | Permission | May this current principal perform the operation? | `[Authorize]`, `IPermissionChecker` |
-| Domain invariant | Is this state transition valid regardless of caller/configuration? | Aggregate/domain service |
+| Domain invariant | Is this state transition valid regardless of caller or config? | Aggregate root / domain service |
 
-Define settings/features and their constants in the module layer used by local conventions, with localizable display metadata where applicable. Parse typed setting/feature values deterministically and fail explicitly on invalid persisted configuration. Do not inject setting-management services into public/domain code just to read a value; use the read-only provider or a narrow domain-facing capability abstraction.
+- Define `SettingDefinitionProvider` and `FeatureDefinitionProvider` with localized display metadata and appropriate `ValueType` (e.g., `ToggleStringValueType`, `FreeTextStringValueType` with validators) so management UIs render valid editors.
+- Parse typed setting/feature values deterministically and fail explicitly on invalid persisted values.
+- Do not inject `ISettingManager` into public or domain code just to read settings; use read-only `ISettingProvider` or pass a domain-facing capability value.
 
-## Business errors and localization
+## Localization and Virtual File System (VFS)
 
-Use stable, namespaced error codes in Domain.Shared:
+- Embed JSON localization files and static module assets via `<EmbeddedResource>` + `AbpVirtualFileSystemOptions.FileSets.AddEmbedded<TModule>()`.
+- In development hosts, map embedded module files back to physical source paths with `ReplaceEmbeddedByPhysical<TModule>(...)` so localization/view edits take effect without rebuilding dependent assemblies.
+- Configure resources in `Domain.Shared`:
 
 ```csharp
-throw new BusinessException(ModuleErrorCodes.QuotaExceeded)
-    .WithData("Limit", limit);
+Configure<AbpLocalizationOptions>(options =>
+{
+    options.Resources
+        .Add<MyModuleResource>("en")
+        .AddBaseTypes(typeof(AbpValidationResource))
+        .AddVirtualJson("/Localization/MyModule");
+});
 ```
 
-Map the code namespace to the module resource with `AbpExceptionLocalizationOptions` and add localized entries keyed by the full code. Keep infrastructure details in logs, not public messages. Use `AbpExceptionHttpStatusCodeOptions` only when a particular code intentionally differs from ABP's default HTTP mapping. Do not catch/re-wrap `AbpDbConcurrencyException`, cancellation, or authorization failures into a generic business error.
+- Inherit shared keys with `AddBaseTypes(...)` (e.g., `AbpUiResource` in `HttpApi`/UI modules) rather than duplicating standard strings.
+- Follow ABP naming conventions for automatic UI/validation lookup: `DisplayName:<PropertyName>`, `Enum:<EnumType>.<MemberName>`, and full namespaced error codes (`Module:010001`) mapped via `AbpExceptionLocalizationOptions.MapCodeNamespace(...)`.
+- Culture fallback resolves specific culture → neutral culture → resource default culture → key itself (`zh-Hans` → `zh` → `en` → key). Keep `DefaultCulture` entries complete.
 
-## Distributed events and transactional messages
+## Security: encryption, authentication, dynamic claims, and blobs
 
-Use `ILocalEventBus` for behavior intentionally confined to one process. Use `IDistributedEventBus` plus a serialization-safe ETO and stable `[EventName]` for bounded-context/service integration. ABP's default `LocalDistributedEventBus` is still in-process: handlers share the publisher's UOW and do not prove real-broker behavior.
+- **Secrets at rest (`IStringEncryptionService`)**: Never store external passwords, API keys, refresh tokens, or device access codes in plaintext in the database. Encrypt them with `IStringEncryptionService` (as `Gsx.BambuLabPrinter` does for Bambu accounts and device access codes), mark DTO/entity secret members with `[DisableAuditing]`, and configure a strong production `AbpStringEncryptionOptions` passphrase/salt from secret configuration (never rely on a hardcoded fallback key in production).
+- **Authentication server (OpenIddict)**: Modern ABP uses **OpenIddict** (not legacy IdentityServer4). Development templates may use dev/ephemeral signing & encryption keys, but production hosts must configure explicit X.509 certificates for token signing and encryption and persist Data Protection keys (e.g., Redis) across instances.
+- **Dynamic Claims**: Modern ABP supports `AbpClaimsPrincipalFactoryOptions.IsDynamicClaimsEnabled = true` with `app.UseDynamicClaims()` so role/security claim updates take effect without forcing users to log out and re-authenticate. Enable deliberately and understand the cache/refresh cost per host.
+- **Blob Storing (`IBlobContainer<T>`)**: Store user uploads, images, reports, and binary files through ABP's tenant-aware Blob Storing abstraction (FileSystem, Azure, S3/S3-compatible, MinIO, DB) rather than large binary columns in aggregate tables.
 
-- Distributed events published inside a UOW are deferred to UOW completion by default. Keep `onUnitOfWorkComplete: true` unless immediate publication is an explicit requirement.
-- With a real broker, configure an outbox when a committed database change must eventually publish an event. Store outbox records in the same database/transaction as the application data.
-- Configure an inbox when incoming handling needs transactional processing and duplicate suppression. Handlers still need idempotent external side effects.
-- Outbox/inbox processing requires provider mappings/migrations and a real distributed-lock provider in multi-instance deployments. Keep each configured database/lock identity unique.
-- Do not set `useOutbox: false` merely to reduce latency; that intentionally gives up transactional publication.
-- Test broker outage, retries, duplicates, process restarts, and ordering assumptions, not only the in-process provider.
+## Distributed events, outbox, and inbox
 
-## Typed distributed caching
+- Use `ILocalEventBus` for in-process handlers in the same bounded context. Use `IDistributedEventBus` with serialization-safe ETOs and stable `[EventName]` for module/service integration.
+- ABP's default `LocalDistributedEventBus` runs in-process inside the publisher's UOW — do not assume it proves broker behavior.
+- Keep `onUnitOfWorkComplete: true` (default) so rolled-back transactions do not publish events.
+- With a real broker (RabbitMQ, Kafka, Azure Service Bus, Rebus), configure **Transactional Outbox** in the same DB/transaction as domain data when committed changes must eventually publish, and **Transactional Inbox** when consumers need transactional handling + duplicate suppression.
+- Outbox/inbox require provider entity mappings, migrations, and a real distributed-lock provider in multi-instance hosts. Keep each configured lock/DB name unique. Do not bypass outbox (`useOutbox: false`) merely for latency.
+- Always design handlers to be idempotent and resilient to retries, duplicates, and out-of-order delivery.
 
-Prefer `IDistributedCache<TCacheItem, TKey>` and annotate stable cache item types with `[CacheName]`.
+## Caching: `IEntityCache` vs `IDistributedCache`
 
-- The default `IDistributedCache` implementation is process-local memory. Configure a real shared provider when multiple instances must observe the same cache.
-- ABP 10.6's key normalizer includes cache name, configured key prefix, and current tenant ID by default. `[IgnoreMultiTenancy]` removes tenant partitioning; use it only for genuinely host/global data.
-- Include every other visibility/version dimension in the logical key (owner, locale, audience, resource version, etc.).
-- Cache DTO-like serializable data, not tracked entities or service objects.
-- Use cache-aside and deterministic expirations. Prevent stampedes with a distributed lock only when repository fallback alone is too expensive.
-- Treat cache state as derived. Use `considerUow: true` on ABP cache operations when the mutation should be applied only after successful UOW completion, or invalidate post-commit; never publish uncommitted state to a shared cache.
-- `AbpDistributedCacheOptions.HideErrors` defaults to `true`. For correctness/security-critical cache operations, explicitly choose whether failure may degrade to the source of truth or must surface; do not return a false success.
+- **Entity Cache (`IEntityCache<TEntity, TKey>` / `IEntityCache<TEntity, TCacheItem, TKey>`)**: Register with `context.Services.AddEntityCache<...>()` for read-heavy single-entity lookups. ABP provides automatic cache-aside loading and automatic invalidation on entity change events (ABP 10.3+ also includes batch APIs).
+- **Typed Distributed Cache (`IDistributedCache<TCacheItem, TKey>`)**: Use for custom, composite, external-API, or telemetry snapshots (e.g., printer state snapshots in `Gsx.BambuLabPrinter`). Annotate cache item classes with `[CacheName("...")]`.
+- The default distributed cache is process-local memory; configure Redis or another shared provider in multi-instance hosts.
+- ABP's `DistributedCacheKeyNormalizer` includes cache name, `KeyPrefix`, and current tenant ID by default. Use `[IgnoreMultiTenancy]` only for truly global/host cache items, and include every other visibility dimension (user/owner, locale, audience, version) in the key.
+- Cache serializable DTO-like items — never tracked entities or service instances.
+- Treat cache as derived state: pass `considerUow: true` when cache mutations should wait for UOW completion, or invalidate post-commit so uncommitted data never leaks into shared cache.
+- `AbpDistributedCacheOptions.HideErrors` defaults to `true`. For correctness/security-sensitive paths, decide explicitly whether cache outages may degrade to the source of truth or must fail fast.
 
 ## Distributed locks
 
-Use `IAbpDistributedLock.TryAcquireAsync` with a stable, namespaced key containing tenant/host and resource identity. A null handle means the lock was not acquired: retry according to policy or fail explicitly, but never enter the protected section.
+- Acquire locks via `IAbpDistributedLock.TryAcquireAsync(key, timeout, cancellationToken)` with a namespaced key including tenant/host and resource ID, disposed via `await using`.
+- A `null` handle means acquisition failed: retry per policy or fail explicitly — never enter the critical section without a handle.
+- When protecting a database invariant, hold the lock until the owning UOW commits (releasing inside an inner method while an outer UOW still holds the transaction can race).
+- A distributed lock coordinates concurrency; it never replaces DB unique constraints, `ConcurrencyStamp`, or idempotency keys.
+- `Volo.Abp.DistributedLocking.Abstractions` falls back to an in-process lock unless the host configures a real provider (Redis, SQL, ZooKeeper, etc.).
 
-- Dispose the handle with `await using`.
-- When the lock protects a database invariant, hold it through the owning UOW's commit/completion; releasing when the method returns can be too early if an outer UOW still owns the transaction.
-- A distributed lock does not replace a unique constraint, concurrency stamp, or idempotency key.
-- A reusable module may depend on `Volo.Abp.DistributedLocking.Abstractions`, whose fallback is in-process. A multi-instance host must install/configure a real provider before claiming cross-node safety.
+## Background jobs vs background workers
 
-## Background jobs versus workers
-
-| Use | Background job | Background worker |
+| Dimension | Background job (`AsyncBackgroundJob<TArgs>`) | Background worker (`AsyncPeriodicBackgroundWorkerBase`) |
 |---|---|---|
-| Shape | One finite queued operation | Recurring/long-lived schedule |
-| Durability/retry | Provider-backed; normally persisted and retried | Provider-dependent recurring execution |
-| Input | Small serialization-safe args | Resolve current state each run |
-| Typical examples | Email, export, deferred integration | Cleanup, polling, periodic reconciliation |
+| Shape | One queued, finite operation | Recurring or long-lived schedule |
+| Durability / retry | Provider-backed queue with retry/abandon policy | Recurring trigger; state re-read each run |
+| Payload | Small serialization-safe args (IDs + scalars) | None — resolve current state per tick |
+| Examples | Emails, exports, deferred webhooks | Session reconciliation, cleanup, polling |
 
-For jobs:
+### Background jobs
 
-- Derive from `AsyncBackgroundJob<TArgs>` or implement the configured abstraction.
-- Pass identifiers and immutable scalar data, not entities, streams, service instances, or oversized payloads.
-- Make execution idempotent. Do not swallow retryable exceptions; ABP providers use failures to retry/abandon according to configuration.
-- Include a trusted tenant ID when work is tenant-specific, then re-read current state inside a scoped `CurrentTenant.Change(tenantId)` and the correct UOW.
-- Respect cancellation.
-- Queue only when transaction ordering is safe. `IUnitOfWork.OnCompleted` runs after a successful commit but is not durable across process failure; use an outbox or provider-backed transactional design when enqueue/delivery must be guaranteed.
+- Pass identifiers and small immutable scalars — never entities, streams, or DI services.
+- Make jobs idempotent; let retryable exceptions bubble so the provider retries/abandons according to policy.
+- Include a trusted `TenantId` when tenant-scoped, then re-read fresh state inside `CurrentTenant.Change(args.TenantId)` and an explicit/ambient UOW.
+- Enqueue safely with transaction boundaries: `IUnitOfWork.OnCompleted` is not durable across process crashes; use a transactional job store or outbox when guaranteed enqueue is required.
+- **ABP 10.6 enhancements (`AbpBackgroundJobWorkerOptions`)**: Opt-in support for `StoreSuccessfulJobs` + `SuccessfulJobRetentionTime` (adds `CompletionTime` column in EF Core), per-arg dedicated workers (`AddDedicatedWorker<TArgs>(...)`), `MaxParallelJobExecutionCount`, and application-name isolation (ABP 9.2+). Check migration requirements when enabling `StoreSuccessfulJobs`.
 
-For workers:
+### Background workers
 
-- `AsyncPeriodicBackgroundWorkerBase` is singleton-like; resolve scoped repositories/services from `PeriodicBackgroundWorkerContext.ServiceProvider`.
-- Open and complete an explicit UOW when repository operations are not already intercepted by an ambient UOW.
-- Register workers through the module initialization API and disable them in hosts/tests that must not execute them.
-- Every application instance can run the same worker. Make the operation naturally partitioned/idempotent, acquire a distributed lock, or run it in a dedicated worker host.
-- Cron support and persistence depend on the selected provider; do not assume the default in-memory timer behaves like Hangfire or Quartz.
+- Workers are singleton-like; always resolve scoped repositories/services from `PeriodicBackgroundWorkerContext.ServiceProvider` (which creates a scope per tick).
+- Open and complete an explicit UOW when repository calls are not already wrapped by an intercepted boundary.
+- Register workers in `OnApplicationInitializationAsync` via `await context.AddBackgroundWorkerAsync<TWorker>()`, gated by an options flag so tests and non-worker hosts can disable them cleanly.
+- Every cluster replica runs the worker unless partitioned, guarded by `IAbpDistributedLock`, or isolated to a dedicated worker host. Do not assume the default timer provides Quartz/Hangfire persistence or cron semantics.
 
-## HTTP and host composition
+## Host startup and middleware composition
 
-- Keep controllers thin and route only to application contracts. Do not inject repositories/domain services into controllers.
-- Choose explicit controllers or ABP conventional controllers per surface. Prevent duplicate exposure with the local `[RemoteService(false)]`, controller-assembly registration, route, and remote-service-name conventions.
-- Put only transport concerns in HttpApi: binding, headers, status customization, and stream conversion.
-- Configure ASP.NET Core middleware, authentication, OpenAPI, database provider, real cache/lock/job/event providers, and connection strings in the final host.
-- Reusable modules must not call host middleware APIs or assume a particular deployment topology.
+- Modern ABP uses minimal hosting (`Program.cs` with `await builder.AddApplicationAsync<THostModule>()` and `await app.InitializeApplicationAsync()`), not legacy `Startup.cs`. For local multi-service orchestration, use .NET Aspire or Docker Compose (Tye is retired).
+- **Static assets**: Use `app.MapAbpStaticAssets()` (introduced in ABP 9/10 for .NET static web asset delivery, replacing `app.UseStaticFiles()`). Razor Runtime Compilation was removed in ABP 10 / .NET 10 in favor of Hot Reload.
+- **Canonical ASP.NET Core middleware order** in host `OnApplicationInitialization(Async)`:
+  1. Exception page / `UseErrorPage()` / `UseHsts()`
+  2. `UseHttpsRedirection()`
+  3. `UseCorrelationId()`
+  4. `MapAbpStaticAssets()`
+  5. `UseRouting()`
+  6. `UseCors()`
+  7. `UseAuthentication()`
+  8. `UseMultiTenancy()` *(after authentication, before authorization & localization)*
+  9. `UseAbpRequestLocalization()`
+  10. `UseDynamicClaims()` *(when enabled)*
+  11. `UseAuthorization()`
+  12. `UseSwagger()` / `UseAbpSwaggerUI()`
+  13. `UseAuditing()`
+  14. `UseAbpSerilogEnrichers()`
+  15. `UseConfiguredEndpoints()`
+- Keep reusable modules free of host middleware calls, connection strings, or provider selection.
 
 ## Official ABP 10.6 sources
 
-- Docs: [local events](https://abp.io/docs/10.6/framework/infrastructure/event-bus/local), [distributed events and outbox/inbox](https://abp.io/docs/10.6/framework/infrastructure/event-bus/distributed), [settings](https://abp.io/docs/10.6/framework/infrastructure/settings), [features](https://abp.io/docs/10.6/framework/infrastructure/features), [caching](https://abp.io/docs/10.6/framework/fundamentals/caching), [distributed locking](https://abp.io/docs/10.6/framework/infrastructure/distributed-locking), [background jobs](https://abp.io/docs/10.6/framework/infrastructure/background-jobs), [background workers](https://abp.io/docs/10.6/framework/infrastructure/background-workers), [exception handling](https://abp.io/docs/10.6/framework/fundamentals/exception-handling), [auto controllers](https://abp.io/docs/10.6/framework/api-development/auto-controllers).
-- Source: [`DistributedCacheKeyNormalizer`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Caching/Volo/Abp/Caching/DistributedCacheKeyNormalizer.cs), [`DistributedCache<TCacheItem,TCacheKey>`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Caching/Volo/Abp/Caching/DistributedCache.cs), and [ABP 10.6 infrastructure skill](https://github.com/abpframework/abp/blob/10.6.0/.claude/skills/abp-infrastructure/SKILL.md).
+- Docs: [DI](https://abp.io/docs/10.6/framework/fundamentals/dependency-injection), [localization](https://abp.io/docs/10.6/framework/fundamentals/localization), [virtual file system](https://abp.io/docs/10.6/framework/infrastructure/virtual-file-system), [string encryption](https://abp.io/docs/10.6/framework/infrastructure/string-encryption), [blob storing](https://abp.io/docs/10.6/framework/infrastructure/blob-storing), [dynamic claims](https://abp.io/docs/10.6/framework/fundamentals/dynamic-claims), [distributed events & outbox/inbox](https://abp.io/docs/10.6/framework/infrastructure/event-bus/distributed), [caching](https://abp.io/docs/10.6/framework/fundamentals/caching), [entity cache](https://abp.io/docs/10.6/framework/fundamentals/entity-cache), [distributed locking](https://abp.io/docs/10.6/framework/infrastructure/distributed-locking), [background jobs](https://abp.io/docs/10.6/framework/infrastructure/background-jobs), [background workers](https://abp.io/docs/10.6/framework/infrastructure/background-workers), [ABP 10.6 migration guide](https://abp.io/docs/10.6/release-info/migration-guides/abp-10-6).
+- Source: [`DistributedCacheKeyNormalizer`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Caching/Volo/Abp/Caching/DistributedCacheKeyNormalizer.cs), [`DistributedCache<TCacheItem,TCacheKey>`](https://github.com/abpframework/abp/blob/10.6.0/framework/src/Volo.Abp.Caching/Volo/Abp/Caching/DistributedCache.cs), [ABP 10.6 skills](https://github.com/abpframework/abp/tree/10.6.0/.claude/skills).
