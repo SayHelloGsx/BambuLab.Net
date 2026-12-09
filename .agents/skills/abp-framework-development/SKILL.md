@@ -13,7 +13,7 @@ Build the requested feature within the existing solution's ABP version, module b
 
 Re-detect these facts before every change rather than assuming this section is permanently current:
 
-- Projects target `.NET 10` (`net10.0`) and currently pin ABP packages to `10.6.0` in individual `.csproj` files.
+- Projects target `.NET 11` (`net11.0`) and currently pin ABP packages to `11.0.1` (with `Volo.Abp.AspNetCore.Mvc.UI.Theme.LeptonXLite` `6.0.0` in `Web.Unified`) in individual `.csproj` files.
 - `BambuLab.Net/abp/modules/Gsx.BambuLabPrinter` is a standard layered ABP module (`Domain.Shared`, `Domain`, `Application.Contracts`, `Application`, `EntityFrameworkCore`, `HttpApi`, `HttpApi.Client`, `Web`, `Installer`) with `Host.Shared`, `HttpApi.Host`, and `Web.Unified` hosts, plus `TestBase`, `Domain.Tests`, `Application.Tests`, and `EntityFrameworkCore.Tests`.
 - `Volo.Abp.Mapperly` (`Riok.Mapperly`) is the configured object mapper (`MapperBase<TSource, TDestination>` registered via `AddMapperlyObjectMapper<TModule>()`). Do not introduce AutoMapper or a second mapping path.
 - Hosts use EF Core with PostgreSQL (`Volo.Abp.EntityFrameworkCore.PostgreSql`); EF Core integration tests use SQLite in-memory (`Volo.Abp.EntityFrameworkCore.Sqlite` + `AbpUnitTestSqliteConnection`). Check provider-sensitive SQL, indexes, and migrations against both paths.
@@ -104,6 +104,6 @@ Read [concurrency and EF Core](./references/concurrency-and-efcore.md) before ch
 
 Architectural principles are stable, but package names, overloads, mapping integration, static asset APIs, and provider helpers vary by version:
 
-- **Current repository baseline**: `.NET 10` + **ABP `10.6.0`** — verify exact APIs against [ABP 10.6 docs](https://abp.io/docs/10.6/) and [`abpframework/abp` tag `10.6.0`](https://github.com/abpframework/abp/tree/10.6.0) (including [official ABP skills](https://github.com/abpframework/abp/tree/10.6.0/.claude/skills)).
-- **Latest upstream on GitHub**: **ABP `11.0`** (`.NET 11`, [`abpframework/abp` `dev`](https://github.com/abpframework/abp/tree/dev)) adds features not present in `10.6.0` (such as `IQueryProjector<TEntity, TDto>`, `IAsyncEnumerable<T>` interceptor/client-proxy streaming, and `Volo.Abp.Http.FluentValidation`). Do not use 11.0-only APIs unless the solution upgrades to ABP 11.0.
+- **Current repository baseline**: `.NET 11` + **ABP `11.0.1`** — verify exact APIs against [ABP 11.0 docs](https://abp.io/docs/11.0/) and [`abpframework/abp` tag `11.0.1`](https://github.com/abpframework/abp/tree/11.0.1) (including [official ABP skills](https://github.com/abpframework/abp/tree/11.0.1/.claude/skills)).
+- **ABP `11.0` capabilities**: includes `IQueryProjector<TEntity, TDto>`, `IAsyncEnumerable<T>` interceptor/client-proxy streaming, and `Volo.Abp.Http.FluentValidation`.
 - If package versions change, update the baseline here and check the matching ABP migration guide (`https://abp.io/docs/latest/release-info/migration-guides`).

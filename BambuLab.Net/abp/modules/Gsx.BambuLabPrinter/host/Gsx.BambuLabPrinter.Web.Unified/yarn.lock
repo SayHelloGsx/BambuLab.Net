@@ -2,186 +2,179 @@
 # yarn lockfile v1
 
 
-"@abp/aspnetcore.mvc.ui.theme.leptonxlite@~5.6.0":
-  version "5.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui.theme.leptonxlite/-/aspnetcore.mvc.ui.theme.leptonxlite-5.6.3.tgz#b2111b4b926e8cf81c2fd00476930bafe00840c2"
-  integrity sha512-tML4+4YaZZ32kakR4Mh8wjpxzoicnjCayeho3E3UGMlMU28MPDaM4o3Ui4fq6jycpn2T4lB3E6bCwPkAeW0a4A==
+"@abp/aspnetcore.mvc.ui.theme.leptonxlite@~6.0.0":
+  version "6.0.0"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui.theme.leptonxlite/-/aspnetcore.mvc.ui.theme.leptonxlite-6.0.0.tgz#5bcf989d7c89e566b10946d61bc667f4c4a3233f"
+  integrity sha512-aq/WmvAQO19hHS1P9yA+7mFRE4tPcV86xissiGi0lPPt5otQvqwet6oYXTw7IEqhDNQx5sZKN71415TdRcUiBA==
   dependencies:
-    "@abp/aspnetcore.mvc.ui.theme.shared" "~10.6.3"
+    "@abp/aspnetcore.mvc.ui.theme.shared" "~11.0.0"
 
-"@abp/aspnetcore.mvc.ui.theme.shared@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui.theme.shared/-/aspnetcore.mvc.ui.theme.shared-10.6.3.tgz#776ac609f3dcbcc9f65d73ef312d13338e1fe801"
-  integrity sha512-4F3xgjKxjB10Bb3JEmTvN8IxFmrRehFHHBkLYymuWjanxJ1g6Vw/bv9ERyO4sxgg2Di7UmqcFxS7Rc7TLKiTwQ==
+"@abp/aspnetcore.mvc.ui.theme.shared@~11.0.0":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui.theme.shared/-/aspnetcore.mvc.ui.theme.shared-11.0.1.tgz#96b06358b8cb82b05fa9e5521ebac4581d1d4b83"
+  integrity sha512-LOG8dlfu3yqlJKbKFzYz/pQ3Mmce5Gd/mAP9WzY1Po/ab37MTAuegYTA71sY3unZkwtE85QoSEKAlzJrEvRhjQ==
   dependencies:
-    "@abp/aspnetcore.mvc.ui" "~10.6.3"
-    "@abp/bootstrap" "~10.6.3"
-    "@abp/bootstrap-datepicker" "~10.6.3"
-    "@abp/bootstrap-daterangepicker" "~10.6.3"
-    "@abp/datatables.net-bs5" "~10.6.3"
-    "@abp/font-awesome" "~10.6.3"
-    "@abp/jquery-validation-unobtrusive" "~10.6.3"
-    "@abp/lodash" "~10.6.3"
-    "@abp/luxon" "~10.6.3"
-    "@abp/malihu-custom-scrollbar-plugin" "~10.6.3"
-    "@abp/moment" "~10.6.3"
-    "@abp/select2" "~10.6.3"
-    "@abp/sweetalert2" "~10.6.3"
-    "@abp/timeago" "~10.6.3"
+    "@abp/aspnetcore.mvc.ui" "~11.0.1"
+    "@abp/bootstrap" "~11.0.1"
+    "@abp/bootstrap-datepicker" "~11.0.1"
+    "@abp/bootstrap-daterangepicker" "~11.0.1"
+    "@abp/datatables.net-bs5" "~11.0.1"
+    "@abp/font-awesome" "~11.0.1"
+    "@abp/jquery-validation-unobtrusive" "~11.0.1"
+    "@abp/lodash" "~11.0.1"
+    "@abp/luxon" "~11.0.1"
+    "@abp/moment" "~11.0.1"
+    "@abp/select2" "~11.0.1"
+    "@abp/sweetalert2" "~11.0.1"
+    "@abp/timeago" "~11.0.1"
 
-"@abp/aspnetcore.mvc.ui@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui/-/aspnetcore.mvc.ui-10.6.3.tgz#aad04c98b3fe17b58fa0c6b1987cc1a38e60ed48"
-  integrity sha512-QJw2OuDmbf2QaVleGmhnXvizV/tqqEvgzwEkr9ld+uWrhsyQxP+K/0npRXq8F54jr2AeauTc50IZjG8OnqWRrg==
+"@abp/aspnetcore.mvc.ui@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui/-/aspnetcore.mvc.ui-11.0.1.tgz#5693a0f6333acadeb21f35ce04c019f0fcacb59a"
+  integrity sha512-kb80TJZ0qJOeJvOgbK9LtWGYxOTBFddTxf519lwDBNuS36BhBtIOgfXsMTlbWnPvpIylMp4ayQNtSOMOReHPgA==
   dependencies:
     ansi-colors "^4.1.3"
 
-"@abp/bootstrap-datepicker@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/bootstrap-datepicker/-/bootstrap-datepicker-10.6.3.tgz#3ed2e16dd40621e21d76862df76277d2f8105a63"
-  integrity sha512-Ru3Zh1aL1UICqEnPQdc44xl209Yoi0cvkOT1odjIZXmNr4PKw1ot15kmMtFLW2xZ67rQt2Ma0fqky9o9KdE8MQ==
+"@abp/bootstrap-datepicker@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/bootstrap-datepicker/-/bootstrap-datepicker-11.0.1.tgz#41550c86e46f91afde9e0e3df17c16f7cd0c6b48"
+  integrity sha512-0ZT+Ntdn0U6RB3fnUexztpOEddV4pNj3O+Kpza8DGJBld/g0neunBsN4DGj/CD/VGnIxF61IhbPbptQjAktYxg==
   dependencies:
-    bootstrap-datepicker "^1.10.1"
+    bootstrap-datepicker "1.10.1"
+    jquery "~4.0.0"
 
-"@abp/bootstrap-daterangepicker@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/bootstrap-daterangepicker/-/bootstrap-daterangepicker-10.6.3.tgz#9e6f04c8a668b5902574086faea5728dd4cd66fb"
-  integrity sha512-9AkP7B8asva469j9G+t59p+2Fj5B275L5HrCpSqvBoMm+hsMCWZTPEKqLLt1mZMCoaEmi/cvxzdWEdHSqacq0A==
+"@abp/bootstrap-daterangepicker@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/bootstrap-daterangepicker/-/bootstrap-daterangepicker-11.0.1.tgz#9b34272664a34046238f1d7abce4fc14a5e49395"
+  integrity sha512-sCtUMmJRhLqZScrqXXQnQ0dAvBvw70T2chcGJQ4yq/sxwuYNkyQ49GKJk+zugzt3o1xLF7mFwpo3q4jwSDuYjQ==
   dependencies:
-    "@abp/moment" "~10.6.3"
-    bootstrap-daterangepicker "^3.1.0"
+    "@abp/moment" "~11.0.1"
+    jquery "~4.0.0"
+    moment "^2.30.1"
 
-"@abp/bootstrap@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/bootstrap/-/bootstrap-10.6.3.tgz#9effb443bef349525e328081ea748476d81e9e3b"
-  integrity sha512-Z+FZNVqIml7jTt8qYrV42tuVZG0G1Ekw8OmuAlaN/Em0frUk4Agj/dFXYR3PmfNvLIV44VmfrsyUzc5+Oy9rwg==
+"@abp/bootstrap@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/bootstrap/-/bootstrap-11.0.1.tgz#44c1b112679fc0b5e2c7236edb0f9f6d33884a73"
+  integrity sha512-I6FOanr+zv45ZOpT3baMKPgkd+9g4AIG7agjPVrOgcj+1fD6sfn9ofzyNZRHTaVXKz/lrVdJRci7371GrNFwtg==
   dependencies:
-    "@abp/core" "~10.6.3"
-    "@abp/popper.js" "~10.6.3"
+    "@abp/core" "~11.0.1"
+    "@abp/popper.js" "~11.0.1"
     bootstrap "^5.3.8"
 
-"@abp/core@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/core/-/core-10.6.3.tgz#e7716cff3d2407cf1b6750c7bbf260f510484072"
-  integrity sha512-GOojKnG6Y0NT9nIMK1SmCWG//MKHvnw6a58MLoR8noENUkWQ4mdibMZPDpLHAMgAs/d8faxdZ6o8Ijzs0ErlSg==
+"@abp/core@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/core/-/core-11.0.1.tgz#6a3df5d9a8233a398dd44baf514ea1acafb7529d"
+  integrity sha512-U40o8m8n5DQQXp55rikx2l2xW35/sdOW1jqqD1u0aWmqlhZLjzNp+GE8VOmT4On/hAq4Sv+lrYvcJ64fKm0kvg==
   dependencies:
-    "@abp/utils" "~10.6.3"
+    "@abp/utils" "~11.0.1"
 
-"@abp/datatables.net-bs5@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/datatables.net-bs5/-/datatables.net-bs5-10.6.3.tgz#41043135d48d6bfdcaea74c3c5b8dbfdd8f63ae7"
-  integrity sha512-JsP7lniH7r1t1FNsjtJl5YNQE0+17GkOi5FG4OYZDrPB6NggfTb+K+p7ZxfjAuzCbNQrW/BOrsdGAANHDWDcSQ==
+"@abp/datatables.net-bs5@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/datatables.net-bs5/-/datatables.net-bs5-11.0.1.tgz#16dfb610f4d93dae27a9cbfc55e799bb9b3cd9ad"
+  integrity sha512-g/YYmQFajAzqsE9Vls9lI4DbRXW/qKTDq8kUl0tQZ8m9Qc1hDEFSv0+gRQa0R5kibGhp48ddJdIMfhEBwGNRnw==
   dependencies:
-    "@abp/datatables.net" "~10.6.3"
+    "@abp/datatables.net" "~11.0.1"
     datatables.net-bs5 "^2.3.4"
 
-"@abp/datatables.net@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/datatables.net/-/datatables.net-10.6.3.tgz#1ae61d1195318a37014a0b94e86a2acd5e045355"
-  integrity sha512-lAnYe/zaRlAEt8PAmuvxoPxOQUAgfmLvigQQWCMjgGExUoUiWInaLGMw9EU7rk6hsAEsN8hu/6lOn35Q+CqNng==
+"@abp/datatables.net@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/datatables.net/-/datatables.net-11.0.1.tgz#bca813a7103a0ebd0e48c3f053a6786f46a6aca2"
+  integrity sha512-9IEtWjXDyp+n/viPrFrMtxjuPLD5a5teF7/CkgEzQkt0hBOVhrZdUfNMqn4yJNjSJDSoPsp67FOEgYiIJwC/ew==
   dependencies:
-    "@abp/jquery" "~10.6.3"
+    "@abp/jquery" "~11.0.1"
     datatables.net "^2.3.4"
 
-"@abp/font-awesome@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/font-awesome/-/font-awesome-10.6.3.tgz#14d8edcc72293a7452452e3a831e81f4af574e08"
-  integrity sha512-Xjk9bmjUcl+D570I5leafeXpXVp2BgmJDrf/U6Ya8/88kvGp2bE8HzOYGaYoO1pr/I3ocBlabcRU+Vzqbjct+A==
+"@abp/font-awesome@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/font-awesome/-/font-awesome-11.0.1.tgz#da0e4ccfd7f446b550f207ac7a004b7b4a29c06e"
+  integrity sha512-N0KMB+9XK5AleZyeScW537aEcQG4C6BtzGRrkEO5zkDzqtu/eIufR2M0CjKM9YFzB8iS1aQIqAPLTGvxCpnIQA==
   dependencies:
-    "@abp/core" "~10.6.3"
+    "@abp/core" "~11.0.1"
     "@fortawesome/fontawesome-free" "^7.0.1"
 
-"@abp/jquery-validation-unobtrusive@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/jquery-validation-unobtrusive/-/jquery-validation-unobtrusive-10.6.3.tgz#e53e5281f2a440446b53c1729c0b25b4250db77f"
-  integrity sha512-99PeJm3hqQFfv/bPdbEPbONY2ZZ7mmUBT/cpvgUQs1ksWoA0YO/Q4oZkpaqox/pxEpfX0jKuo/GaBzZt16LGiw==
+"@abp/jquery-validation-unobtrusive@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/jquery-validation-unobtrusive/-/jquery-validation-unobtrusive-11.0.1.tgz#eb6eedbe1e42a10b99f920733e9c0576664975ff"
+  integrity sha512-YHgduwvMjS11fuewlYlh7AgmtZYeu97OlXgQUlv2oxrsQZrSRBUWQROPKFOLgdQVwrI9ytujVlo59Yc17t9+UQ==
   dependencies:
-    "@abp/jquery-validation" "~10.6.3"
-    jquery-validation-unobtrusive "^4.0.0"
+    "@abp/jquery-validation" "~11.0.1"
+    jquery-validation "^1.22.1"
 
-"@abp/jquery-validation@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/jquery-validation/-/jquery-validation-10.6.3.tgz#78e914458ec7b2043684f7577d38efa9af4e7f48"
-  integrity sha512-+nrefaZizUk/l8LRBiOEjgyRPkeMltBF/rLPK1LoEs0EATq4lxNt1+gn5r8oLv6L3vtTyfnWFYzqZx/QOepw9A==
+"@abp/jquery-validation@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/jquery-validation/-/jquery-validation-11.0.1.tgz#49eb3a1e2c08df6e208fb035858ccbe7df80c293"
+  integrity sha512-AXywtaPyDetCUzxnLlkYWEFQp2HaT6BDRkqz2HYakSGiemujEYw3nnxokq+vSUueGdY8E/vsrdDQZ8ifUYNKYA==
   dependencies:
-    "@abp/jquery" "~10.6.3"
-    jquery-validation "^1.21.0"
+    "@abp/jquery" "~11.0.1"
+    jquery-validation "^1.22.1"
 
-"@abp/jquery@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/jquery/-/jquery-10.6.3.tgz#aff7d866bf98eccfda3a6d560492faa91e6bdd81"
-  integrity sha512-5+wLA3PgDOSv1rLxky95+haNv/gOMwqR27ufvB/S4/EaAgU+jf/43FPJrUR8rH6vk5CQgUWlqLZ4ed9HE65DvA==
+"@abp/jquery@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/jquery/-/jquery-11.0.1.tgz#0636e18fc0c9850012e5e875c07baf9fde500f8e"
+  integrity sha512-/77hoF40gyOfv73qNJH2Sq7z+1782cRIdBPXkL3ZjheDe/T7jvg00L3PJy2VwBDGvAntpgKYXbS5iOXPN7sXpQ==
   dependencies:
-    "@abp/core" "~10.6.3"
-    jquery "~3.7.1"
+    "@abp/core" "~11.0.1"
+    jquery "~4.0.0"
 
-"@abp/lodash@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/lodash/-/lodash-10.6.3.tgz#e0fef85522140830d37ef84552cef3d34db934d1"
-  integrity sha512-dbH+H5rhVpZ2Xp+71n0tN1+QqZ1gSpX3yhCwdaMGV/b5xTnJ1jYG+ANTiG9/4ydD2T3cEmv3fJ1zJ4pynOvdvw==
+"@abp/lodash@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/lodash/-/lodash-11.0.1.tgz#6674a0de14d0ae68037446e38f33f3501acebf4f"
+  integrity sha512-stVORT0dMSN5Lg8TGTl/BzhgHjSjmFFTTKwvz5rhp+zLMyQTEHHr+ilFPDp3EOzC1z8uUmQfMf5pBKh7wrEpNg==
   dependencies:
-    "@abp/core" "~10.6.3"
+    "@abp/core" "~11.0.1"
     lodash "^4.18.1"
 
-"@abp/luxon@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/luxon/-/luxon-10.6.3.tgz#3a25780a337533623d5676418c1d0f6d1c671c73"
-  integrity sha512-E1xM/cCz0DISjDAn2oI+lmmKHjjhc6lVxBfW7scsKO64j1nwAmIZs5lR4OrMKnCIKF2hZRS9oX2mLflEBEtiGQ==
+"@abp/luxon@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/luxon/-/luxon-11.0.1.tgz#c57f54b3dde07b2dfdcbf4d19fd5696ac6413f79"
+  integrity sha512-xezp2qIaAmju+r6K3pJld7tZok+qnfzRiX/+rfWgn4WGdwxytdPgnX/pHm6X7pT0KV0Wrk8JkmpTRKnEEsN6hg==
   dependencies:
-    "@abp/core" "~10.6.3"
+    "@abp/core" "~11.0.1"
     luxon "^3.7.2"
 
-"@abp/malihu-custom-scrollbar-plugin@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/malihu-custom-scrollbar-plugin/-/malihu-custom-scrollbar-plugin-10.6.3.tgz#6bb4782688ee1eee7fd35056c8c9b7326903e903"
-  integrity sha512-xonRi0DqpVLLOnCs1EC8h2jlNwV/5Lco5l68EMEzFnjatDaLWjMUYP6AUeEQ1685YEmhcT2BbjP192Gcpq6V8g==
-  dependencies:
-    "@abp/core" "~10.6.3"
-    malihu-custom-scrollbar-plugin "^3.1.5"
-
-"@abp/moment@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/moment/-/moment-10.6.3.tgz#ae1160b9e16496997d89e1ebae5c05e2b775736a"
-  integrity sha512-up2uenN3U+De6ibOlxNiZtmNcTvCiPzDxOHBXTc4eSWLwnAAvAe3A3ptMc6unIXpJn+nzM35mr4i6t3B29L4VQ==
+"@abp/moment@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/moment/-/moment-11.0.1.tgz#1ffa56c2d985fc2a49a2b304ac37148f9514e031"
+  integrity sha512-fmdQnoUDzmPBQgTyZ3bcGSdV8CrI8DqQiIEqiYiTqaqw8/oTApNE/EHx16+2u737JPeP7hNZd9NVHxBksPlx6A==
   dependencies:
     moment "^2.30.1"
 
-"@abp/popper.js@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/popper.js/-/popper.js-10.6.3.tgz#4a6e28bc55f3d212507a0af927fefb6afcdd8005"
-  integrity sha512-TG3bw5QKYw15eUd9059/P9mSOR2kh41RA+ozRHrkbPX4/t0Bnunht7dsNJblSgbgAJv2YkdUAOHdEE52/l0jdg==
+"@abp/popper.js@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/popper.js/-/popper.js-11.0.1.tgz#ef434ebc70704ad65e830e0f8e45bdbacbdfb544"
+  integrity sha512-SOzhpfU7uGspM9Y865oiKliuFrFYhUXU4ApuPyfFcnoLl0soS/yYkJoJIEvaIgLVelTTd2m0pAG0jDY0crdiVA==
   dependencies:
-    "@abp/core" "~10.6.3"
+    "@abp/core" "~11.0.1"
     "@popperjs/core" "^2.11.8"
 
-"@abp/select2@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/select2/-/select2-10.6.3.tgz#b958ed42f19d06f80e138ce75070f6441338bb04"
-  integrity sha512-BfIx4v7RmVR6FRakH97T/r3EkvZcRXBBr5ZxvJDNjGwnXSARx68ZB4dPku2n7YHDNqt/PBNsl8qlJJ3GJ9Zaqw==
+"@abp/select2@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/select2/-/select2-11.0.1.tgz#a90415c114e7a70fc59921c3f785475650a05f4e"
+  integrity sha512-bFp0X6ZZJ97LITxXZMQ/pGhUZeJhgf+FU5ghKlLrCrFnlUKidfkeCkiLWnLgC8NHuKkoCrLQZpmecbaaBWX90g==
   dependencies:
-    "@abp/core" "~10.6.3"
-    select2 "^4.0.13"
+    "@abp/core" "~11.0.1"
+    select2 "4.2.0"
 
-"@abp/sweetalert2@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/sweetalert2/-/sweetalert2-10.6.3.tgz#4aa4105b7e9aff95dd57920c4bdfe4431dbe1305"
-  integrity sha512-Wqkj8Y+K/dJ2Qi+CwAUBFCoYdYcKcU9+N/zKY/0nSL2gviTHIVxzlCR6FoCrPWHI+gL/UuAmQmrJ2ehXJpbkmQ==
+"@abp/sweetalert2@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/sweetalert2/-/sweetalert2-11.0.1.tgz#4dce9105761688f766e7aa79225b3d605782b438"
+  integrity sha512-x9/djF/f47Cjfs20JG4J32NJ2SUaty7Sy3Kb9mi7RFgoUf/9cK3Upjcrba5SLdw4wTLwV2HY5A6dIpEfxa9U9Q==
   dependencies:
-    "@abp/core" "~10.6.3"
+    "@abp/core" "~11.0.1"
     sweetalert2 "^11.23.0"
 
-"@abp/timeago@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/timeago/-/timeago-10.6.3.tgz#4290b81c23cca5653da47953d737f4f966131833"
-  integrity sha512-vwjwdljTIoWG12nxaRo2rTNzrdSTypcooLNQ4tJRIN3DJ/kiOj1cZRNYQb5eJj54FKFJwSq8AExTemrv0lJyZg==
+"@abp/timeago@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/timeago/-/timeago-11.0.1.tgz#81eaab9006f4813036d38f4995a1328b5840e39d"
+  integrity sha512-SL4OrlGJ6rn94lDWoIREgypxB6OaGZgYFpT3rQ6JRLlSqOJJ4x4wqgjmBCHZ4Cg4k355+A/sBKqsjhBFpokK9A==
   dependencies:
-    "@abp/jquery" "~10.6.3"
-    timeago "^1.6.7"
+    "@abp/jquery" "~11.0.1"
+    timeago.js "^4.0.2"
 
-"@abp/utils@~10.6.3":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/utils/-/utils-10.6.3.tgz#e60160131e334204ca51077f7d25af209dfd4832"
-  integrity sha512-jjx92MZNH+krjv/ukp8zOP+Rgqja4FTB6uzbPY4flsL2HahtEvEyP7Arojdnf75Z/L27m+T/joDifV9bu86VFQ==
+"@abp/utils@~11.0.1":
+  version "11.0.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/utils/-/utils-11.0.1.tgz#06017787ac99e2d34b2a22a8a720e5c76c4da5aa"
+  integrity sha512-RtsLV+r+8MHezcCciMafxwRvmQxg9xE+fV3RsZbkltN4W0APNtH0H8qF7WE3wL56qq1G5wPWVyx2WVtdHy2gcA==
   dependencies:
     just-compare "^2.3.0"
 
@@ -200,20 +193,12 @@ ansi-colors@^4.1.3:
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/ansi-colors/-/ansi-colors-4.1.3.tgz#37611340eb2243e70cc604cad35d63270d48781b"
   integrity sha1-N2ETQOsiQ+cMxgTK011jJw1IeBs=
 
-bootstrap-datepicker@^1.10.1:
+bootstrap-datepicker@1.10.1:
   version "1.10.1"
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/bootstrap-datepicker/-/bootstrap-datepicker-1.10.1.tgz#0a8bec42957ea1ce1272b91bcf2b53696629fb86"
   integrity sha1-CovsQpV+oc4ScrkbzytTaWYp+4Y=
   dependencies:
     jquery ">=3.4.0 <4.0.0"
-
-bootstrap-daterangepicker@^3.1.0:
-  version "3.1.0"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/bootstrap-daterangepicker/-/bootstrap-daterangepicker-3.1.0.tgz#632e6fb2de4b6360c5c0a9d5f6adb9aace051fe8"
-  integrity sha1-Yy5vst5LY2DFwKnV9q25qs4FH+g=
-  dependencies:
-    jquery ">=1.10"
-    moment "^2.9.0"
 
 bootstrap@^5.3.8:
   version "5.3.9"
@@ -235,30 +220,20 @@ datatables.net@2.3.8, datatables.net@^2.3.4:
   dependencies:
     jquery ">=1.7"
 
-jquery-mousewheel@>=3.0.6:
-  version "3.2.2"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery-mousewheel/-/jquery-mousewheel-3.2.2.tgz#48c833f6260ee0c46d438a999e7d0060ec9eed0b"
-  integrity sha1-SMgz9iYO4MRtQ4qZnn0AYOye7Qs=
-  dependencies:
-    jquery ">=1.2.6"
-
-jquery-validation-unobtrusive@^4.0.0:
-  version "4.0.0"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery-validation-unobtrusive/-/jquery-validation-unobtrusive-4.0.0.tgz#dfcf25a558496a2c883db6021d10f5398d15f99d"
-  integrity sha1-388lpVhJaiyIPbYCHRD1OY0V+Z0=
-  dependencies:
-    jquery "^3.6.0"
-    jquery-validation ">=1.19"
-
-jquery-validation@>=1.19, jquery-validation@^1.21.0:
+jquery-validation@^1.22.1:
   version "1.22.1"
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery-validation/-/jquery-validation-1.22.1.tgz#fc1ae3256110332c929245a44d69ee76fee0e481"
   integrity sha1-/BrjJWEQMyySkkWkTWnudv7g5IE=
 
-jquery@>=1.10, jquery@>=1.2.6, "jquery@>=1.5.0 <4.0", jquery@>=1.7, "jquery@>=3.4.0 <4.0.0", jquery@^3.6.0, jquery@~3.7.1:
+jquery@>=1.7, "jquery@>=3.4.0 <4.0.0":
   version "3.7.1"
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery/-/jquery-3.7.1.tgz#083ef98927c9a6a74d05a6af02806566d16274de"
   integrity sha1-CD75iSfJpqdNBaavAoBlZtFidN4=
+
+jquery@~4.0.0:
+  version "4.0.0"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery/-/jquery-4.0.0.tgz#95c33ac29005ff72ec444c5ba1cf457e61404fbb"
+  integrity sha1-lcM6wpAF/3LsRExboc9FfmFAT7s=
 
 just-compare@^2.3.0:
   version "2.3.0"
@@ -275,19 +250,12 @@ luxon@^3.7.2:
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/luxon/-/luxon-3.7.2.tgz#d697e48f478553cca187a0f8436aff468e3ba0ba"
   integrity sha1-1pfkj0eFU8yhh6D4Q2r/Ro47oLo=
 
-malihu-custom-scrollbar-plugin@^3.1.5:
-  version "3.1.5"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/malihu-custom-scrollbar-plugin/-/malihu-custom-scrollbar-plugin-3.1.5.tgz#310cecc5e59415a1c29e9dfb5d2b6e01d66a29ef"
-  integrity sha512-lwW3LgI+CNDMPnP4ED2la6oYxWMkCXlnhex+s2wuOLhFDFGnGmQuTQVdRK9bvDLpxs10sGlfErVufJy9ztfgJQ==
-  dependencies:
-    jquery-mousewheel ">=3.0.6"
-
-moment@^2.30.1, moment@^2.9.0:
+moment@^2.30.1:
   version "2.31.0"
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/moment/-/moment-2.31.0.tgz#6e19184e8005a9dfc61c9351263d4d6ea2ace7aa"
   integrity sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==
 
-select2@^4.0.13:
+select2@4.2.0:
   version "4.2.0"
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/select2/-/select2-4.2.0.tgz#c98af11f99928ebb14caf9582d07a8f3c33d5e71"
   integrity sha512-wptq1br36O1UHPyXR2QTyqzyCcLUhYy90c+iFNMaotP7raeVAsUQdbHObikYOwC+mHU1hoVFIJwJTagly115TQ==
@@ -297,9 +265,7 @@ sweetalert2@^11.23.0:
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/sweetalert2/-/sweetalert2-11.26.25.tgz#ba24ffb79c67648ac51f834620baa15866a56e35"
   integrity sha1-uiT/t5xnZIrFH4NGILqhWGalbjU=
 
-timeago@^1.6.7:
-  version "1.6.7"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/timeago/-/timeago-1.6.7.tgz#afd467c29a911e697fc22a81888c7c3022783cb5"
-  integrity sha1-r9RnwpqRHml/wiqBiIx8MCJ4PLU=
-  dependencies:
-    jquery ">=1.5.0 <4.0"
+timeago.js@^4.0.2:
+  version "4.3.1"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/timeago.js/-/timeago.js-4.3.1.tgz#e48ff8c15fe8341de1642f058610433b46485b1b"
+  integrity sha512-lK+ZtlgJlzmAIeWDMmnN2WTmTPPwfQoFn8NRanj1ZzIdfC+MMOsivRjQFvurvCy6kB22wJwH0s3TMisfnv93Tw==

@@ -2,7 +2,7 @@
   <Import Project="..\..\common.props" />
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <RootNamespace>Gsx.BambuLabPrinter</RootNamespace>
     <PreserveCompilationReferences>true</PreserveCompilationReferences>
@@ -12,36 +12,40 @@
   <ItemGroup>
     <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
     <PackageReference Include="Serilog.Sinks.Async" Version="2.1.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.9">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Volo.Abp.Autofac" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.AspNetCore.Mvc.UI.Theme.LeptonXLite" Version="5.6.0" />
-    <PackageReference Include="Volo.Abp.EntityFrameworkCore.PostgreSql" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.AspNetCore.Serilog" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Swashbuckle" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.AuditLogging.EntityFrameworkCore" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Account.Web" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Account.Application" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Account.HttpApi" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.SettingManagement.EntityFrameworkCore" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.PermissionManagement.Application" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.PermissionManagement.HttpApi" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.PermissionManagement.EntityFrameworkCore" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Identity.Application" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Identity.HttpApi" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Identity.Web" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.Identity.EntityFrameworkCore" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.PermissionManagement.Domain.Identity" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.FeatureManagement.EntityFrameworkCore" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.FeatureManagement.Application" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.FeatureManagement.HttpApi" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.FeatureManagement.Web" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.TenantManagement.Application" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.TenantManagement.HttpApi" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.TenantManagement.Web" Version="10.6.0" />
-    <PackageReference Include="Volo.Abp.TenantManagement.EntityFrameworkCore" Version="10.6.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Volo.Abp.Autofac" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.AspNetCore.Mvc.UI.Theme.LeptonXLite" Version="6.0.0" />
+    <PackageReference Include="Volo.Abp.EntityFrameworkCore.PostgreSql" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.AspNetCore.Serilog" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Swashbuckle" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.AuditLogging.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Account.Web" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Account.Application" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Account.HttpApi" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.SettingManagement.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.PermissionManagement.Application" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.PermissionManagement.HttpApi" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.PermissionManagement.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Identity.Application" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Identity.HttpApi" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Identity.Web" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Identity.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.PermissionManagement.Domain.Identity" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.FeatureManagement.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.FeatureManagement.Application" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.FeatureManagement.HttpApi" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.FeatureManagement.Web" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.TenantManagement.Application" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.TenantManagement.HttpApi" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.TenantManagement.Web" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.TenantManagement.EntityFrameworkCore" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

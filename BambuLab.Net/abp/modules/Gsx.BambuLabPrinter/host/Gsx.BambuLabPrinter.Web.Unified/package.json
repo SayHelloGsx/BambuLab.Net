@@ -3,10 +3,6 @@
   "name": "bambulab-printer-unified",
   "private": true,
   "dependencies": {
-    "@abp/aspnetcore.mvc.ui.theme.leptonxlite": "~5.6.0",
-    "jquery": "~3.7.1"
-  },
-  "resolutions": {
-    "jquery": "~3.7.1"
+    "@abp/aspnetcore.mvc.ui.theme.leptonxlite": "~6.0.0"
   }
 }
