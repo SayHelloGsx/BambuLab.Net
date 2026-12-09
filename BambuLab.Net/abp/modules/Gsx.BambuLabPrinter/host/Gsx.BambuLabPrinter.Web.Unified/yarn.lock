@@ -2,10 +2,10 @@
 # yarn lockfile v1
 
 
-"@abp/aspnetcore.mvc.ui.theme.basic@~10.6.0":
-  version "10.6.3"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui.theme.basic/-/aspnetcore.mvc.ui.theme.basic-10.6.3.tgz#90b736250a3996ea7718b8e246d5c9eff9ee64d5"
-  integrity sha512-N7za0Hnjz45h5qwUYhSNxkg2UeGg3dJOhEUT5YKK6v9gMM4zObDBy2L6qDoskYImzQgA0dou4vp5FjrueRWWfg==
+"@abp/aspnetcore.mvc.ui.theme.leptonxlite@~5.6.0":
+  version "5.6.3"
+  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@abp/aspnetcore.mvc.ui.theme.leptonxlite/-/aspnetcore.mvc.ui.theme.leptonxlite-5.6.3.tgz#b2111b4b926e8cf81c2fd00476930bafe00840c2"
+  integrity sha512-tML4+4YaZZ32kakR4Mh8wjpxzoicnjCayeho3E3UGMlMU28MPDaM4o3Ui4fq6jycpn2T4lB3E6bCwPkAeW0a4A==
   dependencies:
     "@abp/aspnetcore.mvc.ui.theme.shared" "~10.6.3"
 
@@ -255,17 +255,7 @@ jquery-validation@>=1.19, jquery-validation@^1.21.0:
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery-validation/-/jquery-validation-1.22.1.tgz#fc1ae3256110332c929245a44d69ee76fee0e481"
   integrity sha1-/BrjJWEQMyySkkWkTWnudv7g5IE=
 
-jquery@>=1.10, jquery@>=1.2.6, jquery@>=1.7:
-  version "4.1.0"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery/-/jquery-4.1.0.tgz#b15839cd1ea0e555ee3dce856dd9568e1b81f504"
-  integrity sha512-tnN2N83S+xD3yhmdBP4nnJ1XOO0Fl586rG23FA5h/JAe8XN3W9a1zGwDMltBptn+UpcqEKicnO61+jQ0EiF2fw==
-
-"jquery@>=1.5.0 <4.0", "jquery@>=3.4.0 <4.0.0", jquery@^3.6.0:
-  version "3.8.0"
-  resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery/-/jquery-3.8.0.tgz#3bf83324052cc9e7148718e9d6ea3cde1b2b9f5a"
-  integrity sha512-AOYt0viqPysMUTq45O8gF9DuOnBT3Il/8WtM/TT8z/2QeGsZ70ImwSJtNFxznn2R71v8yIgaEunOGo82OY/f0g==
-
-jquery@~3.7.1:
+jquery@>=1.10, jquery@>=1.2.6, "jquery@>=1.5.0 <4.0", jquery@>=1.7, "jquery@>=3.4.0 <4.0.0", jquery@^3.6.0, jquery@~3.7.1:
   version "3.7.1"
   resolved "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jquery/-/jquery-3.7.1.tgz#083ef98927c9a6a74d05a6af02806566d16274de"
   integrity sha1-CD75iSfJpqdNBaavAoBlZtFidN4=

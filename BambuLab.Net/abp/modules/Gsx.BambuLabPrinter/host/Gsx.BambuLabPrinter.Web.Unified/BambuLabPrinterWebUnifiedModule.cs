@@ -12,7 +12,7 @@ using Microsoft.OpenApi;
 using Volo.Abp;
 using Volo.Abp.Account;
 using Volo.Abp.Account.Web;
-using Volo.Abp.AspNetCore.Mvc.UI.Theme.Basic;
+using Volo.Abp.AspNetCore.Mvc.UI.Theme.LeptonXLite;
 using Volo.Abp.AspNetCore.Mvc.UI.Theme.Shared;
 using Volo.Abp.AspNetCore.Serilog;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
@@ -38,6 +38,8 @@ using Volo.Abp.Swashbuckle;
 using Volo.Abp.TenantManagement;
 using Volo.Abp.TenantManagement.EntityFrameworkCore;
 using Volo.Abp.TenantManagement.Web;
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.Ui.Branding;
 using Volo.Abp.VirtualFileSystem;
 
 namespace Gsx.BambuLabPrinter;
@@ -70,7 +72,7 @@ namespace Gsx.BambuLabPrinter;
     typeof(AbpTenantManagementApplicationModule),
     typeof(AbpTenantManagementHttpApiModule),
     typeof(AbpTenantManagementEntityFrameworkCoreModule),
-    typeof(AbpAspNetCoreMvcUiBasicThemeModule),
+    typeof(AbpAspNetCoreMvcUiLeptonXLiteThemeModule),
     typeof(AbpAspNetCoreSerilogModule),
     typeof(AbpSwashbuckleModule)
 )]
@@ -174,4 +176,10 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
             .GetRequiredService<IDataSeeder>()
             .SeedAsync();
     }
+}
+
+[Dependency(ReplaceServices = true)]
+public class BambuLabPrinterUnifiedBrandingProvider : DefaultBrandingProvider
+{
+    public override string AppName => "BambuLab.Net";
 }
