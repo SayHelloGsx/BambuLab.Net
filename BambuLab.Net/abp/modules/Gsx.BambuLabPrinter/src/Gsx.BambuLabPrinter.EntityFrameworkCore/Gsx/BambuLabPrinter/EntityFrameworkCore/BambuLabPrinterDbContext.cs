@@ -13,6 +13,7 @@ public class BambuLabPrinterDbContext : AbpDbContext<BambuLabPrinterDbContext>, 
     public DbSet<BambuLabPrinterUser> Users { get; set; } = null!;
     public DbSet<BambuLabAccount> BambuLabAccounts { get; set; } = null!;
     public DbSet<Device> Devices { get; set; } = null!;
+    public DbSet<DeviceNotificationRule> DeviceNotificationRules { get; set; } = null!;
 
     public BambuLabPrinterDbContext(DbContextOptions<BambuLabPrinterDbContext> options)
         : base(options)

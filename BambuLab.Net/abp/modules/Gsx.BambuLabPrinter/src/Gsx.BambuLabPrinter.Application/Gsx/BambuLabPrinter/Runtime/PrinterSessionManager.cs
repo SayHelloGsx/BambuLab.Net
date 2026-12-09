@@ -62,6 +62,9 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         public DateTime LastAccessedAtUtc { get; set; }
         public BambuSessionState State { get; set; } = BambuSessionState.Disconnected;
         public GcodeStateEnum LastPublishedGcodeState { get; set; } = GcodeStateEnum.UNKNOWN;
+        public bool OnlineBaselineLocked { get; set; }
+        public bool? LastKnownOnlineState { get; set; }
+        public HashSet<string> ActiveFaultCodes { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly ConcurrentDictionary<string, ManagedSession> _sessions = new();
@@ -175,7 +178,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         printer.OnStateChanged += snapshot => HandleStateChangedAsync(managed, snapshot);
         printer.OnPrintStatusChanged += (stage, gcodeState) => HandlePrintStatusChangedAsync(managed, stage, gcodeState);
         printer.OnHmsErrorsChanged += errors => HandleHmsErrorsChangedAsync(managed, errors);
-        printer.OnPrinterOnlineStateChanged += _ => CacheSnapshotAsync(managed, printer.CurrentState);
+        printer.OnPrinterOnlineStateChanged += isOnline => HandlePrinterOnlineStateChangedAsync(managed, isOnline);
         printer.OnConnectionStateChanged += connected =>
         {
             managed.State = connected ? BambuSessionState.Connected : BambuSessionState.Disconnected;
@@ -186,7 +189,29 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         try
         {
             await printer.ConnectAsync(cancellationToken);
+            if (!printer.IsPrinterOnline)
+            {
+                await printer.WaitForPrinterReportAsync(TimeSpan.FromMilliseconds(1200), cancellationToken);
+            }
+
             managed.State = printer.IsMqttConnected ? BambuSessionState.Connected : BambuSessionState.Disconnected;
+            if (printer.CurrentState.PrintJob.GcodeState != GcodeStateEnum.UNKNOWN &&
+                managed.LastPublishedGcodeState == GcodeStateEnum.UNKNOWN)
+            {
+                managed.LastPublishedGcodeState = printer.CurrentState.PrintJob.GcodeState;
+            }
+
+            foreach (var hms in printer.CurrentState.Health.HmsErrors)
+            {
+                if (!string.IsNullOrWhiteSpace(hms.FormattedCode))
+                {
+                    managed.ActiveFaultCodes.Add(hms.FormattedCode);
+                }
+            }
+
+            managed.LastKnownOnlineState = printer.IsPrinterOnline;
+            managed.OnlineBaselineLocked = true;
+
             await CacheSnapshotAsync(managed, printer.CurrentState);
             return printer;
         }
@@ -425,12 +450,47 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         }
     }
 
+    private async Task HandlePrinterOnlineStateChangedAsync(ManagedSession session, bool isOnline)
+    {
+        await CacheSnapshotAsync(session, session.Printer.CurrentState);
+
+        if (!session.OnlineBaselineLocked)
+        {
+            session.LastKnownOnlineState = isOnline;
+            return;
+        }
+
+        if (session.LastKnownOnlineState == isOnline)
+        {
+            return;
+        }
+
+        session.LastKnownOnlineState = isOnline;
+
+        using (_currentTenant.Change(session.TenantId))
+        {
+            await _distributedEventBus.PublishAsync(new PrinterOnlineStateChangedEto
+            {
+                DeviceId = session.DeviceId,
+                TenantId = session.TenantId,
+                OwnerId = session.OwnerId,
+                Serial = session.Serial,
+                DeviceName = session.DeviceName,
+                IsOnline = isOnline,
+                OccurredAtUtc = _clock.Now.ToUniversalTime()
+            }, onUnitOfWorkComplete: false);
+        }
+    }
+
     private async Task HandlePrintStatusChangedAsync(ManagedSession session, PrintStatusEnum stage, GcodeStateEnum gcodeState)
     {
         var previous = session.LastPublishedGcodeState;
         session.LastPublishedGcodeState = gcodeState;
 
         var snapshot = session.Printer.CurrentState;
+        var fileName = snapshot.PrintJob.SubtaskName ?? snapshot.PrintJob.FileName;
+        var nowUtc = _clock.Now.ToUniversalTime();
+
         using (_currentTenant.Change(session.TenantId))
         {
             await _distributedEventBus.PublishAsync(new PrinterStatusChangedEto
@@ -444,7 +504,8 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
                 CurrentGcodeState = gcodeState.ToString(),
                 CurrentStage = stage.ToString(),
                 ProgressPercent = snapshot.PrintJob.ProgressPercent,
-                OccurredAtUtc = _clock.Now
+                FileName = fileName,
+                OccurredAtUtc = nowUtc
             }, onUnitOfWorkComplete: false);
 
             if (previous is GcodeStateEnum.RUNNING or GcodeStateEnum.PAUSE or GcodeStateEnum.PREPARE &&
@@ -459,8 +520,8 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
                     DeviceName = session.DeviceName,
                     IsSucceeded = gcodeState == GcodeStateEnum.FINISH,
                     FinalGcodeState = gcodeState.ToString(),
-                    FileName = snapshot.PrintJob.SubtaskName ?? snapshot.PrintJob.FileName,
-                    OccurredAtUtc = _clock.Now
+                    FileName = fileName,
+                    OccurredAtUtc = nowUtc
                 }, onUnitOfWorkComplete: false);
             }
         }
@@ -469,6 +530,35 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
     private async Task HandleHmsErrorsChangedAsync(ManagedSession session, IReadOnlyList<HmsErrorEntry> errors)
     {
         if (errors.Count == 0)
+        {
+            lock (session.ActiveFaultCodes)
+            {
+                session.ActiveFaultCodes.Clear();
+            }
+            return;
+        }
+
+        List<string> newlyDetected;
+        lock (session.ActiveFaultCodes)
+        {
+            var incoming = errors
+                .Select(e => e.FormattedCode)
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            newlyDetected = incoming
+                .Where(c => !session.ActiveFaultCodes.Contains(c))
+                .ToList();
+
+            session.ActiveFaultCodes.Clear();
+            foreach (var code in incoming)
+            {
+                session.ActiveFaultCodes.Add(code);
+            }
+        }
+
+        if (!session.OnlineBaselineLocked || newlyDetected.Count == 0)
         {
             return;
         }
@@ -482,8 +572,8 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
                 OwnerId = session.OwnerId,
                 Serial = session.Serial,
                 DeviceName = session.DeviceName,
-                FaultCodes = errors.Select(e => e.FormattedCode).ToList(),
-                OccurredAtUtc = _clock.Now
+                FaultCodes = newlyDetected,
+                OccurredAtUtc = _clock.Now.ToUniversalTime()
             }, onUnitOfWorkComplete: false);
         }
     }

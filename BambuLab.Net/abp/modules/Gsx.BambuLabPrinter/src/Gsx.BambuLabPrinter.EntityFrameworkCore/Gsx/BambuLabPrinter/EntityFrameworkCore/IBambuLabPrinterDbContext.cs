@@ -13,4 +13,5 @@ public interface IBambuLabPrinterDbContext : IEfCoreDbContext
     DbSet<BambuLabPrinterUser> Users { get; }
     DbSet<BambuLabAccount> BambuLabAccounts { get; }
     DbSet<Device> Devices { get; }
+    DbSet<DeviceNotificationRule> DeviceNotificationRules { get; }
 }

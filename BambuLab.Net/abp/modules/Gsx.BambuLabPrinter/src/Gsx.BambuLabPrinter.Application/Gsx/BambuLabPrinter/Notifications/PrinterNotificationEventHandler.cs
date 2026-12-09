@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using BambuLab.Sdk;
+using Gsx.BambuLabPrinter.Devices;
+using Gsx.BambuLabPrinter.Events;
+using Microsoft.Extensions.Logging;
+using Volo.Abp.DependencyInjection;
+using Volo.Abp.EventBus.Distributed;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
+
+namespace Gsx.BambuLabPrinter.Notifications;
+
+public class PrinterNotificationEventHandler :
+    IDistributedEventHandler<PrinterStatusChangedEto>,
+    IDistributedEventHandler<PrinterOnlineStateChangedEto>,
+    IDistributedEventHandler<PrinterHmsFaultEto>,
+    ITransientDependency
+{
+    private readonly IDeviceRepository _deviceRepository;
+    private readonly IBambuNotificationProviderResolver _providerResolver;
+    private readonly PrinterNotificationTemplateRenderer _templateRenderer;
+    private readonly ICurrentTenant _currentTenant;
+    private readonly IUnitOfWorkManager _unitOfWorkManager;
+    private readonly ILogger<PrinterNotificationEventHandler> _logger;
+
+    public PrinterNotificationEventHandler(
+        IDeviceRepository deviceRepository,
+        IBambuNotificationProviderResolver providerResolver,
+        PrinterNotificationTemplateRenderer templateRenderer,
+        ICurrentTenant currentTenant,
+        IUnitOfWorkManager unitOfWorkManager,
+        ILogger<PrinterNotificationEventHandler> logger)
+    {
+        _deviceRepository = deviceRepository;
+        _providerResolver = providerResolver;
+        _templateRenderer = templateRenderer;
+        _currentTenant = currentTenant;
+        _unitOfWorkManager = unitOfWorkManager;
+        _logger = logger;
+    }
+
+    public virtual async Task HandleEventAsync(PrinterStatusChangedEto eventData)
+    {
+        // Suppress initial baseline state report (UNKNOWN -> X) and intra-state stage updates (X -> X)
+        if (string.IsNullOrWhiteSpace(eventData.PreviousGcodeState) ||
+            string.Equals(eventData.PreviousGcodeState, nameof(GcodeStateEnum.UNKNOWN), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(eventData.PreviousGcodeState, eventData.CurrentGcodeState, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!TryMapGcodeState(eventData.CurrentGcodeState, out var triggerState))
+        {
+            return;
+        }
+
+        await DispatchRulesAsync(
+            eventData.TenantId,
+            eventData.DeviceId,
+            eventData.OwnerId,
+            eventData.DeviceName,
+            eventData.Serial,
+            triggerState,
+            previousState: eventData.PreviousGcodeState,
+            currentState: eventData.CurrentGcodeState,
+            currentStage: eventData.CurrentStage,
+            fileName: eventData.FileName,
+            progressPercent: eventData.ProgressPercent,
+            faultCodes: Array.Empty<string>(),
+            occurredAtUtc: NormalizeUtc(eventData.OccurredAtUtc));
+    }
+
+    public virtual async Task HandleEventAsync(PrinterOnlineStateChangedEto eventData)
+    {
+        var triggerState = eventData.IsOnline
+            ? PrinterNotificationTriggerState.Online
+            : PrinterNotificationTriggerState.Offline;
+
+        await DispatchRulesAsync(
+            eventData.TenantId,
+            eventData.DeviceId,
+            eventData.OwnerId,
+            eventData.DeviceName,
+            eventData.Serial,
+            triggerState,
+            previousState: eventData.IsOnline ? "Offline" : "Online",
+            currentState: eventData.IsOnline ? "Online" : "Offline",
+            currentStage: "-",
+            fileName: null,
+            progressPercent: null,
+            faultCodes: Array.Empty<string>(),
+            occurredAtUtc: NormalizeUtc(eventData.OccurredAtUtc));
+    }
+
+    public virtual async Task HandleEventAsync(PrinterHmsFaultEto eventData)
+    {
+        if (eventData.FaultCodes == null || eventData.FaultCodes.Count == 0)
+        {
+            return;
+        }
+
+        await DispatchRulesAsync(
+            eventData.TenantId,
+            eventData.DeviceId,
+            eventData.OwnerId,
+            eventData.DeviceName,
+            eventData.Serial,
+            PrinterNotificationTriggerState.HmsFault,
+            previousState: "-",
+            currentState: "HmsFault",
+            currentStage: "-",
+            fileName: null,
+            progressPercent: null,
+            faultCodes: eventData.FaultCodes,
+            occurredAtUtc: NormalizeUtc(eventData.OccurredAtUtc));
+    }
+
+    private async Task DispatchRulesAsync(
+        Guid? tenantId,
+        Guid deviceId,
+        Guid ownerId,
+        string deviceName,
+        string serial,
+        PrinterNotificationTriggerState triggerState,
+        string previousState,
+        string currentState,
+        string currentStage,
+        string? fileName,
+        int? progressPercent,
+        IReadOnlyList<string> faultCodes,
+        DateTime occurredAtUtc)
+    {
+        List<DeviceNotificationRule> rules;
+        using (_currentTenant.Change(tenantId))
+        using (var uow = _unitOfWorkManager.Begin(requiresNew: true, isTransactional: false))
+        {
+            rules = await _deviceRepository.GetEnabledNotificationRulesAsync(deviceId, triggerState);
+            await uow.CompleteAsync();
+        }
+
+        if (rules.Count == 0)
+        {
+            return;
+        }
+
+        var stateDisplayName = _templateRenderer.GetStateDisplayName(triggerState);
+
+        foreach (var rule in rules)
+        {
+            var provider = _providerResolver.Find(rule.ProviderName);
+            if (provider == null)
+            {
+                _logger.LogWarning(
+                    "Skipping printer notification rule {RuleId} on device {DeviceId}: provider '{ProviderName}' is not registered.",
+                    rule.Id,
+                    deviceId,
+                    rule.ProviderName);
+                continue;
+            }
+
+            string? renderedContent = null;
+            if (provider.SupportsCustomContent)
+            {
+                renderedContent = _templateRenderer.Render(
+                    rule.CustomTemplate,
+                    triggerState,
+                    deviceName,
+                    serial,
+                    previousState,
+                    currentState,
+                    currentStage,
+                    fileName,
+                    progressPercent,
+                    faultCodes,
+                    occurredAtUtc);
+            }
+
+            var context = new PrinterNotificationContext
+            {
+                TenantId = tenantId,
+                DeviceId = deviceId,
+                OwnerId = ownerId,
+                DeviceName = deviceName,
+                Serial = serial,
+                TriggerState = triggerState,
+                TriggerStateDisplayName = stateDisplayName,
+                PreviousState = previousState,
+                CurrentState = currentState,
+                CurrentStage = currentStage,
+                FileName = fileName,
+                ProgressPercent = progressPercent,
+                FaultCodes = faultCodes,
+                OccurredAtUtc = occurredAtUtc,
+                IsTest = false,
+                CustomTemplate = provider.SupportsCustomContent ? rule.CustomTemplate : null,
+                RenderedContent = renderedContent,
+                Parameters = PrinterNotificationTemplateRenderer.DeserializeParameters(rule.ParametersJson)
+            };
+
+            try
+            {
+                await provider.SendAsync(context);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Failed to send printer notification via provider '{ProviderName}' for device {Serial} ({DeviceId}) on state {TriggerState}.",
+                    provider.Name,
+                    serial,
+                    deviceId,
+                    triggerState);
+            }
+        }
+    }
+
+    private static bool TryMapGcodeState(string? rawGcodeState, out PrinterNotificationTriggerState triggerState)
+    {
+        triggerState = default;
+        if (string.IsNullOrWhiteSpace(rawGcodeState) ||
+            !Enum.TryParse<GcodeStateEnum>(rawGcodeState, ignoreCase: true, out var parsed))
+        {
+            return false;
+        }
+
+        switch (parsed)
+        {
+            case GcodeStateEnum.PREPARE:
+                triggerState = PrinterNotificationTriggerState.Prepare;
+                return true;
+            case GcodeStateEnum.RUNNING:
+                triggerState = PrinterNotificationTriggerState.Running;
+                return true;
+            case GcodeStateEnum.PAUSE:
+                triggerState = PrinterNotificationTriggerState.Pause;
+                return true;
+            case GcodeStateEnum.FINISH:
+                triggerState = PrinterNotificationTriggerState.Finish;
+                return true;
+            case GcodeStateEnum.FAILED:
+                triggerState = PrinterNotificationTriggerState.Failed;
+                return true;
+            case GcodeStateEnum.IDLE:
+                triggerState = PrinterNotificationTriggerState.Idle;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static DateTime NormalizeUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Local ? dt.ToUniversalTime() : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+}

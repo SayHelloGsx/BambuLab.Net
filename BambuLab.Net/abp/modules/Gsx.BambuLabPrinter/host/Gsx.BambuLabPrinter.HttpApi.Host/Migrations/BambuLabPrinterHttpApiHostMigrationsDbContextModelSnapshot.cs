@@ -227,6 +227,41 @@ namespace Gsx.BambuLabPrinter.Migrations
                     b.ToTable("BambuLabPrinterDevices", (string)null);
                 });
 
+            modelBuilder.Entity("Gsx.BambuLabPrinter.Devices.DeviceNotificationRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CustomTemplate")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ParametersJson")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<string>("ProviderName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("TriggerState")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "TriggerState", "ProviderName")
+                        .IsUnique();
+
+                    b.ToTable("BambuLabPrinterDeviceNotificationRules", (string)null);
+                });
+
             modelBuilder.Entity("Gsx.BambuLabPrinter.Users.BambuLabPrinterUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -299,6 +334,20 @@ namespace Gsx.BambuLabPrinter.Migrations
                     b.HasIndex("TenantId", "UserName");
 
                     b.ToTable("BambuLabPrinterUsers", (string)null);
+                });
+
+            modelBuilder.Entity("Gsx.BambuLabPrinter.Devices.DeviceNotificationRule", b =>
+                {
+                    b.HasOne("Gsx.BambuLabPrinter.Devices.Device", null)
+                        .WithMany("NotificationRules")
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Gsx.BambuLabPrinter.Devices.Device", b =>
+                {
+                    b.Navigation("NotificationRules");
                 });
 #pragma warning restore 612, 618
         }

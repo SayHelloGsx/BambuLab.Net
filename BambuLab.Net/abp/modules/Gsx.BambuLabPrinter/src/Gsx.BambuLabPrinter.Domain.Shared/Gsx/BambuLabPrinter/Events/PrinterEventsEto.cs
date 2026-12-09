@@ -18,6 +18,20 @@ public class PrinterStatusChangedEto : IMultiTenant
     public string CurrentGcodeState { get; set; } = string.Empty;
     public string CurrentStage { get; set; } = string.Empty;
     public int? ProgressPercent { get; set; }
+    public string? FileName { get; set; }
+    public DateTime OccurredAtUtc { get; set; }
+}
+
+[Serializable]
+[EventName("Gsx.BambuLabPrinter.PrinterOnlineStateChanged")]
+public class PrinterOnlineStateChangedEto : IMultiTenant
+{
+    public Guid DeviceId { get; set; }
+    public Guid? TenantId { get; set; }
+    public Guid OwnerId { get; set; }
+    public string Serial { get; set; } = string.Empty;
+    public string DeviceName { get; set; } = string.Empty;
+    public bool IsOnline { get; set; }
     public DateTime OccurredAtUtc { get; set; }
 }
 

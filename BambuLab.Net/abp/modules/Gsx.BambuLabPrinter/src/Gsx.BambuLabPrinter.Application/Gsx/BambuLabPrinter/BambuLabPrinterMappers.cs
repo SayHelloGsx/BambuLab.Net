@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Gsx.BambuLabPrinter.Accounts;
 using Gsx.BambuLabPrinter.Devices;
 using Riok.Mapperly.Abstractions;
@@ -57,6 +58,7 @@ public partial class DeviceToDtoMapper : MapperBase<Device, DeviceDto>
     {
         var dto = MapCore(source);
         dto.HasAccessCode = !string.IsNullOrWhiteSpace(source.EncryptedAccessCode);
+        dto.EnabledNotificationCount = source.NotificationRules?.Count(r => r.IsEnabled) ?? 0;
         source.MapExtraPropertiesTo(dto, MappingPropertyDefinitionChecks.None);
         return dto;
     }
@@ -65,6 +67,7 @@ public partial class DeviceToDtoMapper : MapperBase<Device, DeviceDto>
     {
         MapCore(source, destination);
         destination.HasAccessCode = !string.IsNullOrWhiteSpace(source.EncryptedAccessCode);
+        destination.EnabledNotificationCount = source.NotificationRules?.Count(r => r.IsEnabled) ?? 0;
         source.MapExtraPropertiesTo(destination, MappingPropertyDefinitionChecks.None);
     }
 
@@ -78,6 +81,7 @@ public partial class DeviceToDtoMapper : MapperBase<Device, DeviceDto>
     [MapperIgnoreTarget(nameof(DeviceDto.CurrentProgressPercent))]
     [MapperIgnoreTarget(nameof(DeviceDto.NozzleTemperature))]
     [MapperIgnoreTarget(nameof(DeviceDto.BedTemperature))]
+    [MapperIgnoreTarget(nameof(DeviceDto.EnabledNotificationCount))]
     [MapperIgnoreTarget(nameof(DeviceDto.ExtraProperties))]
     private partial DeviceDto MapCore(Device source);
 
@@ -91,6 +95,7 @@ public partial class DeviceToDtoMapper : MapperBase<Device, DeviceDto>
     [MapperIgnoreTarget(nameof(DeviceDto.CurrentProgressPercent))]
     [MapperIgnoreTarget(nameof(DeviceDto.NozzleTemperature))]
     [MapperIgnoreTarget(nameof(DeviceDto.BedTemperature))]
+    [MapperIgnoreTarget(nameof(DeviceDto.EnabledNotificationCount))]
     [MapperIgnoreTarget(nameof(DeviceDto.ExtraProperties))]
     private partial void MapCore(Device source, DeviceDto destination);
 }

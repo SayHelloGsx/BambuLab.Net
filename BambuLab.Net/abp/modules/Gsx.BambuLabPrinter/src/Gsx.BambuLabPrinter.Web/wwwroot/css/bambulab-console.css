@@ -248,3 +248,49 @@
   border: 1px dashed #bcc8c1;
   border-radius: 8px;
 }
+
+.bbl-notify-modal-body {
+  max-height: calc(100vh - 210px);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.bbl-notify-var-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bbl-surface);
+  border: 1px solid var(--bbl-border);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.bbl-var-chip {
+  border: 1px solid var(--bbl-border);
+  background: var(--bbl-panel);
+  color: var(--bbl-ink);
+  border-radius: 4px;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.bbl-var-chip:hover {
+  border-color: var(--bbl-emerald);
+  background: var(--bbl-emerald-tint);
+  color: #05682a;
+}
+
+.bbl-notify-state-card {
+  border: 1px solid var(--bbl-border);
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem;
+  background: var(--bbl-panel);
+}
+
+.bbl-notify-rule-box {
+  background: var(--bbl-surface);
+  border: 1px solid var(--bbl-border);
+  border-radius: 6px;
+  padding: 0.65rem 0.75rem;
+}

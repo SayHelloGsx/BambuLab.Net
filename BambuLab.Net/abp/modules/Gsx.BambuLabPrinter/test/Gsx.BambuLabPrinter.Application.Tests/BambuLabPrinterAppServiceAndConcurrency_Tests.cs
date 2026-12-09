@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using BambuLab.Sdk;
+using BambuLab.Sdk.Models;
 using Gsx.BambuLabPrinter.Accounts;
 using Gsx.BambuLabPrinter.Devices;
 using Gsx.BambuLabPrinter.Events;
+using Gsx.BambuLabPrinter.Notifications;
 using Gsx.BambuLabPrinter.Runtime;
 using Gsx.BambuLabPrinter.Security;
 using Shouldly;
@@ -315,5 +318,188 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         joinedLogs.ShouldNotContain("stream-test-access-token-1234567890");
         joinedLogs.ShouldNotContain("stream-test-refresh-token-1234567890");
         joinedLogs.ShouldContain("Bearer fake****oken");
+    }
+
+    [Fact]
+    public async Task PrinterNotifications_SupportsMultipleProvidersPerState_CustomVsFixedContent_Concurrency_And_RuntimeDeduplication()
+    {
+        // Verify built-in ConsoleNotificationProvider itself is registered in DI as IBambuNotificationProvider by BambuLabPrinterApplicationModule
+        var registeredProviders = GetRequiredService<IEnumerable<IBambuNotificationProvider>>().ToList();
+        registeredProviders.ShouldContain(p => p.GetType() == typeof(ConsoleNotificationProvider));
+
+        var notifySink = GetRequiredService<CapturedPrinterNotificationSink>();
+        notifySink.Clear();
+
+        var dev = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "31B00A99887766",
+            Name = "Studio H2C",
+            ModelName = "O1C",
+            ProductName = "H2C",
+            IpAddress = "192.168.1.188",
+            AccessCode = "24681357",
+            AutoConnect = false
+        });
+
+        var initialSettings = await _deviceAppService.GetNotificationSettingsAsync(dev.Id);
+        initialSettings.AutoConnect.ShouldBeFalse();
+        initialSettings.AvailableProviders.ShouldContain(p => p.Name == "Console" && p.SupportsCustomContent);
+        initialSettings.AvailableProviders.ShouldContain(p => p.Name == "FixedBuzz" && !p.SupportsCustomContent);
+        initialSettings.AvailableStates.Count.ShouldBe(9);
+
+        var staleStamp = initialSettings.ConcurrencyStamp;
+
+        // Bind TWO providers to Pause (one custom template, one fixed-content provider with parameter), plus Offline and HmsFault
+        var saved = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+        {
+            EnableAutoConnect = true,
+            ConcurrencyStamp = initialSettings.ConcurrencyStamp,
+            Rules = new List<UpsertDeviceNotificationRuleDto>
+            {
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Pause,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    CustomTemplate = "PAUSED {DeviceName} ({Serial}) job={FileName} pct={Progress} stage={Stage}"
+                },
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Pause,
+                    ProviderName = "FixedBuzz",
+                    IsEnabled = true,
+                    CustomTemplate = "THIS MUST BE STRIPPED BECAUSE SupportsCustomContent=false",
+                    Parameters = new Dictionary<string, string> { ["TargetRoom"] = "Lab-A" }
+                },
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Offline,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    CustomTemplate = null // Uses default localized template
+                },
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.HmsFault,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    CustomTemplate = "HMS {DeviceName}: {Faults}"
+                }
+            }
+        });
+
+        saved.ConcurrencyStamp.ShouldNotBe(staleStamp);
+        saved.AutoConnect.ShouldBeTrue();
+        saved.Rules.Count.ShouldBe(4);
+        saved.Rules.Single(r => r.ProviderName == "FixedBuzz").CustomTemplate.ShouldBeNull();
+        saved.Rules.Single(r => r.ProviderName == "FixedBuzz").Parameters["TargetRoom"].ShouldBe("Lab-A");
+
+        // Stale ConcurrencyStamp must throw AbpDbConcurrencyException
+        await Should.ThrowAsync<AbpDbConcurrencyException>(() =>
+            _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = staleStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>()
+            }));
+
+        var reloadedDev = await _deviceAppService.GetAsync(dev.Id);
+        reloadedDev.EnabledNotificationCount.ShouldBe(4);
+        reloadedDev.AutoConnect.ShouldBeTrue();
+
+        // 1. Initial Connect must NOT misfire baseline Running / Online notifications
+        await _runtimeAppService.ConnectAsync(dev.Id);
+        notifySink.Entries.Count.ShouldBe(0);
+
+        var fakeFactory = (FakeBambuPrinterClientFactory)GetRequiredService<IBambuPrinterClientFactory>();
+        var fakePrinter = fakeFactory.LastCreatedPrinter;
+
+        // 2. Intra-state stage update (still RUNNING) must NOT fire notifications
+        await fakePrinter.TriggerStatusTransitionAsync(PrintStatusEnum.CHANGING_FILAMENT, GcodeStateEnum.RUNNING);
+        notifySink.Entries.Count.ShouldBe(0);
+
+        // 3. Transition RUNNING -> PAUSE triggers BOTH Console (with rendered template) and FixedBuzz (RenderedContent == null)
+        await fakePrinter.TriggerStatusTransitionAsync(PrintStatusEnum.PAUSED_FILAMENT_RUNOUT, GcodeStateEnum.PAUSE);
+        var pauseDeliveries = notifySink.Entries.ToArray();
+        pauseDeliveries.Length.ShouldBe(2);
+
+        var consolePause = pauseDeliveries.Single(x => x.ProviderName == "Console");
+        consolePause.Context.RenderedContent.ShouldBe("PAUSED Studio H2C (31B00A99887766) job=Benchy pct=55% stage=PAUSED_FILAMENT_RUNOUT");
+        consolePause.ConsoleLine.ShouldNotBeNull();
+        consolePause.ConsoleLine!.ShouldContain("[BambuLab Notification]");
+        consolePause.ConsoleLine.ShouldContain("PAUSED Studio H2C");
+
+        var buzzPause = pauseDeliveries.Single(x => x.ProviderName == "FixedBuzz");
+        buzzPause.Context.RenderedContent.ShouldBeNull();
+        buzzPause.Context.Parameters["TargetRoom"].ShouldBe("Lab-A");
+
+        notifySink.Clear();
+
+        // 4. Offline transition fires once (with default localized template); duplicate offline report is suppressed
+        await fakePrinter.SetSimulatedOnlineAsync(false);
+        await fakePrinter.SetSimulatedOnlineAsync(false);
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryPeek(out var offlineEntry).ShouldBeTrue();
+        offlineEntry.Context.TriggerState.ShouldBe(PrinterNotificationTriggerState.Offline);
+        offlineEntry.Context.RenderedContent.ShouldNotBeNullOrWhiteSpace();
+        offlineEntry.Context.RenderedContent!.ShouldContain("Studio H2C");
+
+        notifySink.Clear();
+
+        // 5. HMS fault fires once per newly detected code; repeating identical HMS list does not spam
+        var fault1 = new HmsErrorEntry(1, 2, "HMS_0700_0100_0001_0001", 7, 2);
+        await fakePrinter.TriggerHmsErrorsAsync(new[] { fault1 });
+        await fakePrinter.TriggerHmsErrorsAsync(new[] { fault1 });
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var hmsDelivery).ShouldBeTrue();
+        hmsDelivery.Context.RenderedContent.ShouldBe("HMS Studio H2C: HMS_0700_0100_0001_0001");
+
+        // Clearing faults and triggering again should notify again
+        await fakePrinter.TriggerHmsErrorsAsync(Array.Empty<HmsErrorEntry>());
+        await fakePrinter.TriggerHmsErrorsAsync(new[] { fault1 });
+        notifySink.Entries.Count.ShouldBe(1);
+
+        notifySink.Clear();
+
+        // 6. Test notification endpoint dispatches immediately with IsTest = true
+        await _deviceAppService.SendTestNotificationAsync(dev.Id, new SendTestDeviceNotificationDto
+        {
+            TriggerState = PrinterNotificationTriggerState.Finish,
+            ProviderName = "Console",
+            CustomTemplate = "TEST {DeviceName} finished {FileName}"
+        });
+        notifySink.Entries.TryDequeue(out var testDelivery).ShouldBeTrue();
+        testDelivery.Context.IsTest.ShouldBeTrue();
+        testDelivery.ConsoleLine!.ShouldContain("[BambuLab Notification TEST]");
+        testDelivery.Context.RenderedContent.ShouldBe("TEST Studio H2C finished Benchy");
+
+        // 7. Second update modifies existing Pause/Console template, removes Offline/HmsFault/FixedBuzz, and adds Finish/Console
+        var latestSettings = await _deviceAppService.GetNotificationSettingsAsync(dev.Id);
+        var updatedAgain = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+        {
+            ConcurrencyStamp = latestSettings.ConcurrencyStamp,
+            Rules = new List<UpsertDeviceNotificationRuleDto>
+            {
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Pause,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    CustomTemplate = "UPDATED PAUSE {DeviceName}"
+                },
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Finish,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    CustomTemplate = "DONE {DeviceName}"
+                }
+            }
+        });
+        updatedAgain.Rules.Count.ShouldBe(2);
+
+        var reloadedSettings = await _deviceAppService.GetNotificationSettingsAsync(dev.Id);
+        reloadedSettings.Rules.Count.ShouldBe(2);
+        reloadedSettings.Rules.Single(r => r.TriggerState == PrinterNotificationTriggerState.Pause).CustomTemplate.ShouldBe("UPDATED PAUSE {DeviceName}");
+        reloadedSettings.Rules.Single(r => r.TriggerState == PrinterNotificationTriggerState.Finish).CustomTemplate.ShouldBe("DONE {DeviceName}");
     }
 }

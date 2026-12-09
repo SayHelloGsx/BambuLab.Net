@@ -34,6 +34,7 @@ public class DeviceDto : ExtensibleAuditedEntityDto<Guid>, IHasConcurrencyStamp
     public int? CurrentProgressPercent { get; set; }
     public float? NozzleTemperature { get; set; }
     public float? BedTemperature { get; set; }
+    public int EnabledNotificationCount { get; set; }
 
     public string ConcurrencyStamp { get; set; } = string.Empty;
 }
@@ -146,5 +147,8 @@ public interface IDeviceAppService : IApplicationService
     Task<DeviceDto> UpdateAsync(Guid id, UpdateDeviceDto input);
     Task<DeviceDto> ConfigureConnectionAsync(Guid id, ConfigureDeviceConnectionDto input);
     Task<DeviceDto> SyncFromCloudAsync(Guid id, ConcurrencyStampInputDto input);
+    Task<DeviceNotificationSettingsDto> GetNotificationSettingsAsync(Guid id);
+    Task<DeviceNotificationSettingsDto> UpdateNotificationSettingsAsync(Guid id, UpdateDeviceNotificationSettingsDto input);
+    Task SendTestNotificationAsync(Guid id, SendTestDeviceNotificationDto input);
     Task DeleteAsync(Guid id);
 }

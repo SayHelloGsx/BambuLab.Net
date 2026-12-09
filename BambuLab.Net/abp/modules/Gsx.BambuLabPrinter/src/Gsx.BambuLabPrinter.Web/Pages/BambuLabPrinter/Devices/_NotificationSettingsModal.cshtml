@@ -1,0 +1,41 @@
+<div class="modal fade" id="DeviceNotificationsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-0" id="NotifyModalTitle">@L["Notification:BtnConfigure"]</h5>
+                    <div class="small text-muted mt-1">@L["Notification:ModalSubtitle"]</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+            </div>
+            <div class="modal-body bbl-notify-modal-body">
+                <form id="DeviceNotificationsForm" autocomplete="off">
+                    <input type="hidden" id="NotifyDeviceId" />
+                    <input type="hidden" id="NotifyDeviceConcurrencyStamp" />
+
+                    <div class="alert alert-warning d-none mb-3" id="NotifyAutoConnectBanner">
+                        <div class="fw-semibold">@L["Notification:AutoConnectWarnTitle"]</div>
+                        <div class="small mt-1 mb-2">@L["Notification:AutoConnectWarnDesc"]</div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="CheckNotifyEnableAutoConnect" checked />
+                            <label class="form-check-label fw-medium" for="CheckNotifyEnableAutoConnect">
+                                @L["Notification:CheckEnableAutoConnect"]
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="bbl-notify-var-bar mb-3" id="NotifyPlaceholderBar">
+                        <span class="small text-muted me-1">@L["Notification:PlaceholderBarLabel"]</span>
+                        <span id="NotifyPlaceholderChips" class="d-inline-flex flex-wrap gap-1"></span>
+                    </div>
+
+                    <div id="NotifyStatesContainer" class="d-flex flex-column gap-2"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                <button type="submit" form="DeviceNotificationsForm" class="btn bbl-btn-primary" id="BtnSaveNotifications">@L["Common:SaveChanges"]</button>
+            </div>
+        </div>
+    </div>
+</div>

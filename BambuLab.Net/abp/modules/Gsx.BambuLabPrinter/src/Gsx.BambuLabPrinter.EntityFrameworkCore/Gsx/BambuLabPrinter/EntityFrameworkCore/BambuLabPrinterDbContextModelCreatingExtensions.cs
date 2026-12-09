@@ -2,6 +2,7 @@
 using Gsx.BambuLabPrinter.Devices;
 using Gsx.BambuLabPrinter.Localization.Accounts;
 using Gsx.BambuLabPrinter.Localization.Devices;
+using Gsx.BambuLabPrinter.Notifications;
 using Gsx.BambuLabPrinter.Users;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp;
@@ -55,10 +56,29 @@ public static class BambuLabPrinterDbContextModelCreatingExtensions
             b.Property(p => p.IpAddress).HasMaxLength(DeviceConsts.MaxIpAddressLength);
             b.Property(p => p.EncryptedAccessCode).HasMaxLength(DeviceConsts.MaxEncryptedAccessCodeLength);
 
+            b.HasMany(p => p.NotificationRules)
+                .WithOne()
+                .HasForeignKey(r => r.DeviceId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
             b.HasIndex(p => new { p.TenantId, p.Serial, p.IsDeleted });
             b.HasIndex(p => new { p.TenantId, p.OwnerId });
             b.HasIndex(p => new { p.TenantId, p.AccountId });
             b.HasIndex(p => new { p.IsEnabled, p.AutoConnect });
+        });
+
+        builder.Entity<DeviceNotificationRule>(b =>
+        {
+            b.ToTable(BambuLabPrinterDbProperties.DbTablePrefix + "DeviceNotificationRules", BambuLabPrinterDbProperties.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(p => p.Id).ValueGeneratedNever();
+            b.Property(p => p.ProviderName).IsRequired().HasMaxLength(DeviceNotificationConsts.MaxProviderNameLength);
+            b.Property(p => p.CustomTemplate).HasMaxLength(DeviceNotificationConsts.MaxCustomTemplateLength);
+            b.Property(p => p.ParametersJson).HasMaxLength(DeviceNotificationConsts.MaxParametersJsonLength);
+
+            b.HasIndex(p => new { p.DeviceId, p.TriggerState, p.ProviderName }).IsUnique();
         });
     }
 }

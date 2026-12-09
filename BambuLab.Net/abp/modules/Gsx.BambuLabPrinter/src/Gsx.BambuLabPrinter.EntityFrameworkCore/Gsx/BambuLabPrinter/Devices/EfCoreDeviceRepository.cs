@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Gsx.BambuLabPrinter.EntityFrameworkCore;
+using Gsx.BambuLabPrinter.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories.EntityFrameworkCore;
@@ -17,6 +18,39 @@ public class EfCoreDeviceRepository
     public EfCoreDeviceRepository(IDbContextProvider<IBambuLabPrinterDbContext> dbContextProvider)
         : base(dbContextProvider)
     {
+    }
+
+    public override async Task<IQueryable<Device>> WithDetailsAsync()
+    {
+        return (await GetQueryableAsync()).Include(x => x.NotificationRules);
+    }
+
+    public override async Task<Device> UpdateAsync(
+        Device entity,
+        bool autoSave = false,
+        CancellationToken cancellationToken = default)
+    {
+        var dbContext = await GetDbContextAsync();
+        if (dbContext.Entry(entity).State != EntityState.Detached)
+        {
+            dbContext.ChangeTracker.DetectChanges();
+        }
+
+        return await base.UpdateAsync(entity, autoSave, cancellationToken);
+    }
+
+    public virtual async Task<List<DeviceNotificationRule>> GetEnabledNotificationRulesAsync(
+        Guid deviceId,
+        PrinterNotificationTriggerState triggerState,
+        CancellationToken cancellationToken = default)
+    {
+        var dbSet = await GetDbSetAsync();
+        return await dbSet
+            .AsNoTracking()
+            .Where(d => d.Id == deviceId && d.IsEnabled)
+            .SelectMany(d => d.NotificationRules)
+            .Where(r => r.IsEnabled && r.TriggerState == triggerState)
+            .ToListAsync(GetCancellationToken(cancellationToken));
     }
 
     public virtual async Task<bool> ExistsAsync(
@@ -54,6 +88,7 @@ public class EfCoreDeviceRepository
         var ordered = ApplySorting(query, sorting);
 
         return await ordered
+            .Include(x => x.NotificationRules)
             .PageBy(skipCount, maxResultCount)
             .ToListAsync(GetCancellationToken(cancellationToken));
     }

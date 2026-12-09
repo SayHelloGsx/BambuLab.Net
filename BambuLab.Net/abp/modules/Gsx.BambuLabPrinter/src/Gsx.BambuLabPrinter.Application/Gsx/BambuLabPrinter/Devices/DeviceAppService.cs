@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BambuLab.Sdk.Http;
 using Gsx.BambuLabPrinter.Accounts;
+using Gsx.BambuLabPrinter.Notifications;
 using Gsx.BambuLabPrinter.Permissions;
 using Gsx.BambuLabPrinter.Runtime;
 using Gsx.BambuLabPrinter.Security;
@@ -12,6 +13,7 @@ using Gsx.BambuLabPrinter.Users;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
+using Volo.Abp.Data;
 
 namespace Gsx.BambuLabPrinter.Devices;
 
@@ -27,6 +29,25 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
     protected BambuResourceAccessChecker AccessChecker { get; }
     protected IBambuCloudClientFactory CloudClientFactory { get; }
     protected IPrinterSessionManager SessionManager { get; }
+
+    protected IBambuNotificationProviderResolver NotificationProviderResolver =>
+        LazyServiceProvider.LazyGetRequiredService<IBambuNotificationProviderResolver>();
+
+    protected PrinterNotificationTemplateRenderer NotificationTemplateRenderer =>
+        LazyServiceProvider.LazyGetRequiredService<PrinterNotificationTemplateRenderer>();
+
+    private static readonly PrinterNotificationTriggerState[] OrderedTriggerStates =
+    {
+        PrinterNotificationTriggerState.Prepare,
+        PrinterNotificationTriggerState.Running,
+        PrinterNotificationTriggerState.Pause,
+        PrinterNotificationTriggerState.Finish,
+        PrinterNotificationTriggerState.Failed,
+        PrinterNotificationTriggerState.Idle,
+        PrinterNotificationTriggerState.Online,
+        PrinterNotificationTriggerState.Offline,
+        PrinterNotificationTriggerState.HmsFault
+    };
 
     public DeviceAppService(
         IDeviceRepository deviceRepository,
@@ -253,6 +274,189 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         var dto = ObjectMapper.Map<Device, DeviceDto>(device);
         await EnrichDeviceDtosAsync(new[] { (device, dto) }, ct);
         return dto;
+    }
+
+    public virtual async Task<DeviceNotificationSettingsDto> GetNotificationSettingsAsync(Guid id)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, includeDetails: true, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        return BuildNotificationSettingsDto(device);
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Update)]
+    public virtual async Task<DeviceNotificationSettingsDto> UpdateNotificationSettingsAsync(
+        Guid id,
+        UpdateDeviceNotificationSettingsDto input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, includeDetails: true, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        var specs = new List<DeviceNotificationRuleSpec>();
+        foreach (var item in input.Rules ?? Enumerable.Empty<UpsertDeviceNotificationRuleDto>())
+        {
+            var provider = NotificationProviderResolver.GetRequired(item.ProviderName);
+            var effectiveTemplate = provider.SupportsCustomContent ? item.CustomTemplate : null;
+            var parametersJson = PrinterNotificationTemplateRenderer.SerializeParameters(item.Parameters);
+
+            specs.Add(new DeviceNotificationRuleSpec(
+                item.TriggerState,
+                provider.Name,
+                item.IsEnabled,
+                effectiveTemplate,
+                parametersJson));
+        }
+
+        if (!string.Equals(device.ConcurrencyStamp, input.ConcurrencyStamp, StringComparison.Ordinal))
+        {
+            throw new AbpDbConcurrencyException("The device has been modified by another user or process.");
+        }
+
+        device.ConcurrencyStamp = input.ConcurrencyStamp;
+        if (input.EnableAutoConnect == true && device.IsEnabled)
+        {
+            device.SetAutoConnect(true);
+        }
+
+        device.SetNotificationRules(specs, () => GuidGenerator.Create());
+
+        await DeviceRepository.UpdateAsync(device, autoSave: true, cancellationToken: ct);
+        return BuildNotificationSettingsDto(device);
+    }
+
+    [Authorize(BambuLabPrinterPermissions.Devices.Update)]
+    public virtual async Task SendTestNotificationAsync(Guid id, SendTestDeviceNotificationDto input)
+    {
+        var ct = CancellationTokenProvider.Token;
+        var device = await DeviceRepository.GetAsync(id, includeDetails: false, cancellationToken: ct);
+        await AccessChecker.EnsureDeviceAccessAsync(device);
+
+        var provider = NotificationProviderResolver.GetRequired(input.ProviderName);
+        var telemetry = await SessionManager.GetLatestTelemetryAsync(device, connectIfIdle: false, ct);
+
+        var nowUtc = Clock.Now.ToUniversalTime();
+        var sampleFile = !string.IsNullOrWhiteSpace(telemetry.SubtaskName)
+            ? telemetry.SubtaskName
+            : (!string.IsNullOrWhiteSpace(telemetry.FileName) ? telemetry.FileName : "sample_benchy.3mf");
+        var sampleProgress = telemetry.ProgressPercent ?? 68;
+        var sampleStage = !string.IsNullOrWhiteSpace(telemetry.CurrentStage) && telemetry.CurrentStage != "UNKNOWN"
+            ? telemetry.CurrentStage
+            : "PRINTING";
+        var samplePrevState = !string.IsNullOrWhiteSpace(telemetry.GcodeState) && telemetry.GcodeState != "UNKNOWN"
+            ? telemetry.GcodeState
+            : "RUNNING";
+        var sampleCurrState = input.TriggerState.ToString();
+        var sampleFaults = input.TriggerState == PrinterNotificationTriggerState.HmsFault
+            ? (telemetry.HmsAlerts.Count > 0
+                ? telemetry.HmsAlerts.Select(a => a.Code).ToList()
+                : new List<string> { "HMS_0700_0100_0001_0001" })
+            : new List<string>();
+
+        string? renderedContent = null;
+        if (provider.SupportsCustomContent)
+        {
+            renderedContent = NotificationTemplateRenderer.Render(
+                input.CustomTemplate,
+                input.TriggerState,
+                device.Name,
+                device.Serial,
+                samplePrevState,
+                sampleCurrState,
+                sampleStage,
+                sampleFile,
+                sampleProgress,
+                sampleFaults,
+                nowUtc);
+        }
+
+        var context = new PrinterNotificationContext
+        {
+            TenantId = device.TenantId,
+            DeviceId = device.Id,
+            OwnerId = device.OwnerId,
+            DeviceName = device.Name,
+            Serial = device.Serial,
+            TriggerState = input.TriggerState,
+            TriggerStateDisplayName = NotificationTemplateRenderer.GetStateDisplayName(input.TriggerState),
+            PreviousState = samplePrevState,
+            CurrentState = sampleCurrState,
+            CurrentStage = sampleStage,
+            FileName = sampleFile,
+            ProgressPercent = sampleProgress,
+            FaultCodes = sampleFaults,
+            OccurredAtUtc = nowUtc,
+            IsTest = true,
+            CustomTemplate = provider.SupportsCustomContent ? input.CustomTemplate : null,
+            RenderedContent = renderedContent,
+            Parameters = input.Parameters != null
+                ? new Dictionary<string, string>(input.Parameters, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        };
+
+        await provider.SendAsync(context, ct);
+    }
+
+    private DeviceNotificationSettingsDto BuildNotificationSettingsDto(Device device)
+    {
+        var providers = NotificationProviderResolver.GetAll()
+            .Select(p => new NotificationProviderDto
+            {
+                Name = p.Name,
+                DisplayName = p.GetDisplayName(L),
+                Description = p.GetDescription(L),
+                SupportsCustomContent = p.SupportsCustomContent,
+                Parameters = p.ParameterDescriptors.Select(d => new NotificationProviderParameterDto
+                {
+                    Key = d.Key,
+                    DisplayName = L[d.DisplayNameLocalizationKey].Value,
+                    Placeholder = string.IsNullOrWhiteSpace(d.PlaceholderLocalizationKey)
+                        ? null
+                        : L[d.PlaceholderLocalizationKey!].Value,
+                    IsRequired = d.IsRequired,
+                    IsSecret = d.IsSecret
+                }).ToList()
+            })
+            .ToList();
+
+        var states = OrderedTriggerStates
+            .Select(s => new NotificationTriggerStateMetadataDto
+            {
+                State = s,
+                StateCode = s.ToString(),
+                DisplayName = NotificationTemplateRenderer.GetStateDisplayName(s),
+                DefaultTemplate = NotificationTemplateRenderer.GetDefaultTemplate(s)
+            })
+            .ToList();
+
+        var rules = (device.NotificationRules ?? Array.Empty<DeviceNotificationRule>())
+            .OrderBy(r => r.TriggerState)
+            .ThenBy(r => r.ProviderName, StringComparer.OrdinalIgnoreCase)
+            .Select(r => new DeviceNotificationRuleDto
+            {
+                Id = r.Id,
+                TriggerState = r.TriggerState,
+                ProviderName = r.ProviderName,
+                IsEnabled = r.IsEnabled,
+                CustomTemplate = r.CustomTemplate,
+                Parameters = PrinterNotificationTemplateRenderer.DeserializeParameters(r.ParametersJson)
+            })
+            .ToList();
+
+        return new DeviceNotificationSettingsDto
+        {
+            DeviceId = device.Id,
+            DeviceName = device.Name,
+            Serial = device.Serial,
+            IsDeviceEnabled = device.IsEnabled,
+            AutoConnect = device.AutoConnect,
+            ConcurrencyStamp = device.ConcurrencyStamp,
+            AvailableProviders = providers,
+            AvailableStates = states,
+            TemplatePlaceholders = PrinterNotificationTemplateRenderer.SupportedPlaceholders.ToList(),
+            Rules = rules
+        };
     }
 
     [Authorize(BambuLabPrinterPermissions.Devices.Delete)]

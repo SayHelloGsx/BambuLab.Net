@@ -72,6 +72,10 @@
                 const adminBtns = [];
                 if (canUpdate) {
                     adminBtns.push(`<button class="btn btn-sm btn-outline-secondary" data-action="edit" data-id="${d.id}">${escapeHtml(l('Device:BtnConfigure'))}</button>`);
+                    const notifyLabel = d.enabledNotificationCount > 0
+                        ? l('Notification:BtnConfigureCount', d.enabledNotificationCount)
+                        : l('Notification:BtnConfigure');
+                    adminBtns.push(`<button class="btn btn-sm btn-outline-secondary" data-action="notifications" data-id="${d.id}">${escapeHtml(notifyLabel)}</button>`);
                 }
                 if (canDelete) {
                     adminBtns.push(`<button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${d.id}" data-name="${escapeHtml(d.name)}">${escapeHtml(l('Common:Remove'))}</button>`);
@@ -227,7 +231,11 @@
         if (!btn) return;
         const id = btn.dataset.id;
 
-        if (btn.dataset.action === 'edit') {
+        if (btn.dataset.action === 'notifications') {
+            if (window.bambuNotificationModal) {
+                await window.bambuNotificationModal.open(id, () => loadDevices());
+            }
+        } else if (btn.dataset.action === 'edit') {
             const d = await abp.ajax({ url: `/api/bambulab-printer/devices/${id}`, type: 'GET' });
             document.getElementById('EditDeviceId').value = d.id;
             document.getElementById('EditDeviceStamp').value = d.concurrencyStamp;

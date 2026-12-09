@@ -1,5 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
 using Gsx.BambuLabPrinter.Localization.Devices;
+using Gsx.BambuLabPrinter.Notifications;
 using Volo.Abp;
 using Volo.Abp.Auditing;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -24,9 +28,11 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public virtual bool IsEnabled { get; protected set; } = true;
     public virtual bool AutoConnect { get; protected set; }
+    public virtual ICollection<DeviceNotificationRule> NotificationRules { get; protected set; }
 
     protected Device()
     {
+        NotificationRules = new Collection<DeviceNotificationRule>();
     }
 
     internal Device(
@@ -53,6 +59,7 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
         ProductName = Check.NotNullOrWhiteSpace(productName, nameof(productName), DeviceConsts.MaxProductNameLength);
         IsEnabled = true;
         AutoConnect = autoConnect;
+        NotificationRules = new Collection<DeviceNotificationRule>();
 
         ConfigureConnection(connectionMode, ipAddress, encryptedAccessCode);
     }
@@ -125,6 +132,59 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (!string.IsNullOrWhiteSpace(encryptedAccessCode))
         {
             EncryptedAccessCode = Check.Length(encryptedAccessCode, nameof(encryptedAccessCode), DeviceConsts.MaxEncryptedAccessCodeLength);
+        }
+    }
+
+    public virtual void SetNotificationRules(
+        IEnumerable<DeviceNotificationRuleSpec> specs,
+        Func<Guid> guidFactory)
+    {
+        Check.NotNull(specs, nameof(specs));
+        Check.NotNull(guidFactory, nameof(guidFactory));
+
+        NotificationRules ??= new Collection<DeviceNotificationRule>();
+
+        var normalizedSpecs = new Dictionary<(PrinterNotificationTriggerState State, string ProviderKey), DeviceNotificationRuleSpec>();
+        foreach (var spec in specs)
+        {
+            var provider = Check.NotNullOrWhiteSpace(
+                spec.ProviderName?.Trim(),
+                nameof(spec.ProviderName),
+                DeviceNotificationConsts.MaxProviderNameLength);
+            var key = (spec.TriggerState, provider.ToUpperInvariant());
+            normalizedSpecs[key] = spec with { ProviderName = provider };
+        }
+
+        var toRemove = NotificationRules
+            .Where(existing => !normalizedSpecs.ContainsKey((existing.TriggerState, existing.ProviderName.ToUpperInvariant())))
+            .ToList();
+
+        foreach (var obsolete in toRemove)
+        {
+            NotificationRules.Remove(obsolete);
+        }
+
+        foreach (var (key, spec) in normalizedSpecs)
+        {
+            var existing = NotificationRules.FirstOrDefault(r =>
+                r.TriggerState == key.State &&
+                string.Equals(r.ProviderName, spec.ProviderName, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                existing.Update(spec.IsEnabled, spec.CustomTemplate, spec.ParametersJson);
+            }
+            else
+            {
+                NotificationRules.Add(new DeviceNotificationRule(
+                    guidFactory(),
+                    Id,
+                    spec.TriggerState,
+                    spec.ProviderName,
+                    spec.IsEnabled,
+                    spec.CustomTemplate,
+                    spec.ParametersJson));
+            }
         }
     }
 }

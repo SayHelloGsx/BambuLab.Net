@@ -23,5 +23,6 @@ public static class BambuLabPrinterErrorCodes
         public const string NotOwner = $"{Prefix}:0004";
         public const string CloudAccountRequired = $"{Prefix}:0005";
         public const string WriteControlRejected = $"{Prefix}:0006";
+        public const string UnknownNotificationProvider = $"{Prefix}:0007";
     }
 }

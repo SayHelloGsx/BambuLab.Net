@@ -12,9 +12,11 @@ using BambuLab.Sdk.Camera;
 using BambuLab.Sdk.Ftp;
 using BambuLab.Sdk.Http;
 using BambuLab.Sdk.Models;
+using Gsx.BambuLabPrinter.Notifications;
 using Gsx.BambuLabPrinter.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Volo.Abp.Modularity;
@@ -36,8 +38,72 @@ public class BambuLabPrinterApplicationTestModule : AbpModule
         });
 
         context.Services.AddSingleton<CapturedBambuHttpLogSink>();
+        context.Services.AddSingleton<CapturedPrinterNotificationSink>();
+        context.Services.AddTransient<IBambuNotificationProvider, CapturingConsoleNotificationProvider>();
+        context.Services.AddTransient<IBambuNotificationProvider, FixedBuzzFakeNotificationProvider>();
         context.Services.Replace(ServiceDescriptor.Singleton<IBambuCloudClientFactory, FakeBambuCloudClientFactory>());
         context.Services.Replace(ServiceDescriptor.Singleton<IBambuPrinterClientFactory, FakeBambuPrinterClientFactory>());
+    }
+}
+
+public sealed class CapturedPrinterNotificationSink
+{
+    public ConcurrentQueue<(string ProviderName, PrinterNotificationContext Context, string? ConsoleLine)> Entries { get; } = new();
+
+    public void Clear()
+    {
+        while (Entries.TryDequeue(out _))
+        {
+        }
+    }
+}
+
+public sealed class CapturingConsoleNotificationProvider : ConsoleNotificationProvider
+{
+    private readonly CapturedPrinterNotificationSink _sink;
+    private readonly StringWriter _writer = new();
+
+    public CapturingConsoleNotificationProvider(CapturedPrinterNotificationSink sink)
+    {
+        _sink = sink;
+    }
+
+    protected override TextWriter OutputWriter => _writer;
+
+    public override async Task SendAsync(PrinterNotificationContext context, CancellationToken cancellationToken = default)
+    {
+        _writer.GetStringBuilder().Clear();
+        await base.SendAsync(context, cancellationToken);
+        _sink.Entries.Enqueue((Name, context, _writer.ToString().Trim()));
+    }
+}
+
+public sealed class FixedBuzzFakeNotificationProvider : IBambuNotificationProvider
+{
+    private readonly CapturedPrinterNotificationSink _sink;
+
+    public FixedBuzzFakeNotificationProvider(CapturedPrinterNotificationSink sink)
+    {
+        _sink = sink;
+    }
+
+    public string Name => "FixedBuzz";
+
+    public bool SupportsCustomContent => false;
+
+    public IReadOnlyList<NotificationProviderParameterDescriptor> ParameterDescriptors { get; } = new[]
+    {
+        new NotificationProviderParameterDescriptor("TargetRoom", "Device:Title")
+    };
+
+    public string GetDisplayName(IStringLocalizer localizer) => "Fixed Alarm Buzzer";
+
+    public string? GetDescription(IStringLocalizer localizer) => "Triggers a fixed hardware alarm without custom text.";
+
+    public Task SendAsync(PrinterNotificationContext context, CancellationToken cancellationToken = default)
+    {
+        _sink.Entries.Enqueue((Name, context, null));
+        return Task.CompletedTask;
     }
 }
 
@@ -270,6 +336,44 @@ public sealed class ConcurrentFakePrinter : IPrinter
         if (OnHmsErrorsChanged != null)
         {
             await OnHmsErrorsChanged.Invoke(Array.Empty<HmsErrorEntry>());
+        }
+    }
+
+    public async Task TriggerStatusTransitionAsync(PrintStatusEnum stage, GcodeStateEnum gcodeState)
+    {
+        _state = _state with
+        {
+            PrintJob = _state.PrintJob with
+            {
+                CurrentStage = stage,
+                GcodeState = gcodeState
+            }
+        };
+
+        if (OnStateChanged != null)
+        {
+            await OnStateChanged.Invoke(_state);
+        }
+
+        if (OnPrintStatusChanged != null)
+        {
+            await OnPrintStatusChanged.Invoke(stage, gcodeState);
+        }
+    }
+
+    public async Task TriggerHmsErrorsAsync(IReadOnlyList<HmsErrorEntry> errors)
+    {
+        _state = _state with
+        {
+            Health = _state.Health with
+            {
+                HmsErrors = errors
+            }
+        };
+
+        if (OnHmsErrorsChanged != null)
+        {
+            await OnHmsErrorsChanged.Invoke(errors);
         }
     }
 

@@ -15,6 +15,7 @@ public class ConsoleModel : BambuLabPrinterPageModel
     public Guid Id { get; set; }
 
     public DeviceDto Device { get; set; } = new();
+    public bool CanUpdate { get; set; }
     public bool CanControl { get; set; }
     public bool CanManageFiles { get; set; }
     public bool CanViewCamera { get; set; }
@@ -32,6 +33,7 @@ public class ConsoleModel : BambuLabPrinterPageModel
         }
 
         Device = await _deviceAppService.GetAsync(Id);
+        CanUpdate = await AuthorizationService.IsGrantedAsync(BambuLabPrinterPermissions.Devices.Update);
         CanControl = await AuthorizationService.IsGrantedAsync(BambuLabPrinterPermissions.Devices.Control);
         CanManageFiles = await AuthorizationService.IsGrantedAsync(BambuLabPrinterPermissions.Devices.ManageFiles);
         CanViewCamera = await AuthorizationService.IsGrantedAsync(BambuLabPrinterPermissions.Devices.ViewCamera);

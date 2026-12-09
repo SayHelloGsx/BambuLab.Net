@@ -4,6 +4,7 @@
     <abp-style src="/css/bambulab-console.css" />
 }
 @section scripts {
+    <abp-script src="/Pages/BambuLabPrinter/Devices/notification-settings.js" />
     <abp-script src="/Pages/BambuLabPrinter/Devices/console.js" />
 }
 
@@ -30,6 +31,10 @@
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            @if (Model.CanUpdate)
+            {
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="BtnOpenConsoleNotifications" data-device-id="@Model.Id">@L["Notification:BtnConfigure"]</button>
+            }
             @if (Model.CanControl)
             {
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="BtnConnectMqtt">@L["Console:BtnConnect"]</button>
@@ -350,3 +355,5 @@
         </div>
     </div>
 </div>
+
+<partial name="_NotificationSettingsModal" />
