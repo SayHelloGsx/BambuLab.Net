@@ -1,0 +1,147 @@
+@page
+@model Gsx.MiHome.Web.Pages.MiHome.Speakers.IndexModel
+@section styles {
+    <abp-style src="/css/mihome.css" />
+}
+@section scripts {
+    <abp-script src="/Pages/MiHome/Speakers/index.js" />
+}
+
+<div class="mihome-workspace"
+     id="MiHomeSpeakersApp"
+     data-initial-account-id="@(Model.AccountId?.ToString() ?? string.Empty)"
+     data-can-sync="@Model.CanSync.ToString().ToLowerInvariant()"
+     data-can-update="@Model.CanUpdate.ToString().ToLowerInvariant()"
+     data-can-delete="@Model.CanDelete.ToString().ToLowerInvariant()"
+     data-can-speak="@Model.CanSpeak.ToString().ToLowerInvariant()">
+
+    <div class="mihome-page-header">
+        <div>
+            <h1 class="mihome-page-title">@L["Speakers:PageTitle"]</h1>
+            <p class="mihome-page-subtitle">@L["Speakers:PageSubtitle"]</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary" href="/MiHome/Accounts">@L["Speakers:BtnBackToAccounts"]</a>
+        </div>
+    </div>
+
+    <div class="mihome-panel">
+        <div class="row g-2 align-items-center mb-3">
+            <div class="col-sm-5 col-md-3">
+                <input type="search" id="MiSpeakerSearchInput" class="form-control" placeholder="@L["Speakers:SearchPlaceholder"]" />
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-outline-secondary" id="BtnRefreshSpeakers">@L["Common:Refresh"]</button>
+            </div>
+
+            @if (Model.CanSync)
+            {
+                <div class="col-sm-6 col-md-3 ms-md-auto">
+                    <select class="form-select" id="SyncMiAccountSelect">
+                        <option value="">@L["Speakers:SelectAccountPlaceholder"]</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" id="CheckIncludeAllDevices" />
+                        <label class="form-check-label small" for="CheckIncludeAllDevices">
+                            @L["Speakers:CheckIncludeAllDevices"]
+                        </label>
+                    </div>
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn mihome-btn-primary" id="BtnSyncSpeakersFromCloud">
+                        @L["Speakers:BtnSyncFromCloud"]
+                    </button>
+                </div>
+            }
+        </div>
+
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" id="MiSpeakersTable">
+                <thead>
+                    <tr>
+                        <th>@L["Speakers:ColName"]</th>
+                        <th>@L["Speakers:ColModel"]</th>
+                        <th>@L["Speakers:ColDid"]</th>
+                        <th>@L["Speakers:ColMiotAction"]</th>
+                        <th>@L["Speakers:ColOnline"]</th>
+                        <th>@L["Speakers:ColEnabled"]</th>
+                        <th class="text-end">@L["Common:Actions"]</th>
+                    </tr>
+                </thead>
+                <tbody id="MiSpeakersTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="SpeakTestModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="SpeakTestForm" autocomplete="off">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="SpeakTestModalTitle">@L["Speakers:BtnTestSpeak"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="SpeakSpeakerId" />
+                    <input type="hidden" id="SpeakSpeakerName" />
+                    <div class="mb-2">
+                        <label class="form-label" for="SpeakTextInput">@L["Speakers:LabelSpeechText"]</label>
+                        <textarea class="form-control"
+                                  id="SpeakTextInput"
+                                  rows="3"
+                                  maxlength="1000"
+                                  required>@L["Speakers:DefaultTestSpeechText"]</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn mihome-btn-primary" id="BtnConfirmSpeak">
+                        @L["Speakers:BtnSendSpeech"]
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="EditSpeakerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="EditSpeakerForm" autocomplete="off">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="EditSpeakerModalTitle">@L["Speakers:BtnEdit"]</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="EditSpeakerId" />
+                    <input type="hidden" id="EditSpeakerStamp" />
+                    <div class="mb-3">
+                        <label class="form-label" for="EditSpeakerName">@L["Speakers:LabelSpeakerName"]</label>
+                        <input type="text" class="form-control" id="EditSpeakerName" maxlength="128" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label" for="EditSpeakerSiid">@L["Speakers:LabelTtsSiid"]</label>
+                            <input type="number" class="form-control mihome-mono" id="EditSpeakerSiid" min="1" max="999" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="EditSpeakerAiid">@L["Speakers:LabelTtsAiid"]</label>
+                            <input type="number" class="form-control mihome-mono" id="EditSpeakerAiid" min="1" max="999" required />
+                        </div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="EditSpeakerEnabled" />
+                        <label class="form-check-label" for="EditSpeakerEnabled">@L["Speakers:LabelIsEnabled"]</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common:Cancel"]</button>
+                    <button type="submit" class="btn mihome-btn-primary" id="BtnSaveSpeaker">@L["Common:Save"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

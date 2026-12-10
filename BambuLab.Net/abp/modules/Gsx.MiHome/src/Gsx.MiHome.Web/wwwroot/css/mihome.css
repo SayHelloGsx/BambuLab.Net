@@ -1,0 +1,160 @@
+:root {
+  --mihome-emerald: #00ae42;
+  --mihome-emerald-dark: #008b35;
+  --mihome-emerald-tint: #eaf8ef;
+  --mihome-surface: #f6f8f7;
+  --mihome-panel: #ffffff;
+  --mihome-ink: #18221d;
+  --mihome-muted: #55665d;
+  --mihome-border: #dce3df;
+  --mihome-amber: #d97706;
+  --mihome-amber-tint: #fef6eb;
+  --mihome-danger: #c8332b;
+  --mihome-danger-tint: #fdf0ef;
+}
+
+.mihome-workspace {
+  color: var(--mihome-ink);
+  font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+
+.mihome-mono {
+  font-variant-numeric: tabular-nums;
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+.mihome-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--mihome-border);
+}
+
+.mihome-page-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--mihome-ink);
+}
+
+.mihome-page-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.92rem;
+  color: var(--mihome-muted);
+  max-width: 68ch;
+}
+
+.mihome-panel {
+  background: var(--mihome-panel);
+  border: 1px solid var(--mihome-border);
+  border-radius: 8px;
+  padding: 1.25rem;
+  color: var(--mihome-ink);
+}
+
+/* Override LeptonXLite 6.0 bootstrap-dim --bs-body-bg (#161616) on tables and inputs inside white panels */
+.mihome-panel .table {
+  --bs-table-bg: #ffffff;
+  --bs-table-color: var(--mihome-ink);
+  --bs-table-border-color: var(--mihome-border);
+  --bs-table-accent-bg: transparent;
+  --bs-table-striped-bg: var(--mihome-surface);
+  --bs-table-striped-color: var(--mihome-ink);
+  --bs-table-hover-bg: var(--mihome-surface);
+  --bs-table-hover-color: var(--mihome-ink);
+  color: var(--mihome-ink);
+  background-color: #ffffff;
+}
+
+.mihome-panel .table > :not(caption) > * > * {
+  background-color: #ffffff;
+  color: var(--mihome-ink);
+  border-bottom-color: var(--mihome-border);
+  box-shadow: none;
+}
+
+.mihome-panel .table > thead > tr > th {
+  color: var(--mihome-muted);
+  font-weight: 600;
+  background-color: #ffffff;
+}
+
+.mihome-btn-primary {
+  background-color: var(--mihome-emerald);
+  border-color: var(--mihome-emerald);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.mihome-btn-primary:hover,
+.mihome-btn-primary:focus {
+  background-color: var(--mihome-emerald-dark);
+  border-color: var(--mihome-emerald-dark);
+  color: #ffffff;
+}
+
+.mihome-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  border: 1px solid var(--mihome-border);
+  background: var(--mihome-surface);
+  color: var(--mihome-muted);
+}
+
+.mihome-pill-online {
+  background: var(--mihome-emerald-tint);
+  border-color: #9be0b5;
+  color: #05682a;
+}
+
+.mihome-pill-warn {
+  background: var(--mihome-amber-tint);
+  border-color: #f6cc89;
+  color: #924c03;
+}
+
+.mihome-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.mihome-empty-state {
+  text-align: left;
+  padding: 2rem;
+  background: var(--mihome-surface);
+  border: 1px dashed #bcc8c1;
+  border-radius: 8px;
+  color: var(--mihome-ink);
+}
+
+.mihome-qr-frame {
+  width: 224px;
+  height: 224px;
+  margin: 0 auto;
+  border: 1px solid var(--mihome-border);
+  border-radius: 8px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.mihome-qr-frame img {
+  width: 204px;
+  height: 204px;
+  object-fit: contain;
+}

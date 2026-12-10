@@ -53,6 +53,11 @@
     <ProjectReference Include="..\..\src\Gsx.BambuLabPrinter.Application\Gsx.BambuLabPrinter.Application.csproj" />
     <ProjectReference Include="..\..\src\Gsx.BambuLabPrinter.HttpApi\Gsx.BambuLabPrinter.HttpApi.csproj" />
     <ProjectReference Include="..\..\src\Gsx.BambuLabPrinter.Web\Gsx.BambuLabPrinter.Web.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.MiHome\src\Gsx.MiHome.EntityFrameworkCore\Gsx.MiHome.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.MiHome\src\Gsx.MiHome.Application\Gsx.MiHome.Application.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.MiHome\src\Gsx.MiHome.HttpApi\Gsx.MiHome.HttpApi.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.MiHome\src\Gsx.MiHome.Web\Gsx.MiHome.Web.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter.Notifications.MiHome\Gsx.BambuLabPrinter.Notifications.MiHome.csproj" />
     <ProjectReference Include="..\Gsx.BambuLabPrinter.Host.Shared\Gsx.BambuLabPrinter.Host.Shared.csproj" />
   </ItemGroup>
 

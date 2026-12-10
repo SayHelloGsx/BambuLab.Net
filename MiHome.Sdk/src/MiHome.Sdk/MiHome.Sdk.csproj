@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\..\common.props" />
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MiHome.Sdk</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Lightweight, stateless, zero-external-dependency .NET SDK for Xiaomi MiHome (MIoT Cloud RC4, Passport QR login, and MIoT-Spec XiaoAi TTS resolution).</Description>
+  </PropertyGroup>
+</Project>

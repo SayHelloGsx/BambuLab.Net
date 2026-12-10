@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\common.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Gsx.MiHome</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Shouldly" Version="4.3.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.extensibility.execution" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Volo.Abp.Autofac" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Authorization" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Guids" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.TestBase" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+    <ProjectReference Include="..\..\src\Gsx.MiHome.Application\Gsx.MiHome.Application.csproj" />
+    <ProjectReference Include="..\..\src\Gsx.MiHome.EntityFrameworkCore\Gsx.MiHome.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter\src\Gsx.BambuLabPrinter.EntityFrameworkCore\Gsx.BambuLabPrinter.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter.Notifications.MiHome\Gsx.BambuLabPrinter.Notifications.MiHome.csproj" />
+  </ItemGroup>
+</Project>

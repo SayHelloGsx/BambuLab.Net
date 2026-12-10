@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Gsx.BambuLabPrinter\common.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace></RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gsx.BambuLabPrinter\src\Gsx.BambuLabPrinter.Application\Gsx.BambuLabPrinter.Application.csproj" />
+    <ProjectReference Include="..\Gsx.MiHome\src\Gsx.MiHome.Application.Contracts\Gsx.MiHome.Application.Contracts.csproj" />
+  </ItemGroup>
+</Project>

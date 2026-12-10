@@ -56,6 +56,32 @@
   padding: 1.25rem;
 }
 
+.bbl-panel .table {
+  --bs-table-bg: #ffffff;
+  --bs-table-color: var(--bbl-ink);
+  --bs-table-border-color: var(--bbl-border);
+  --bs-table-accent-bg: transparent;
+  --bs-table-striped-bg: var(--bbl-surface);
+  --bs-table-striped-color: var(--bbl-ink);
+  --bs-table-hover-bg: var(--bbl-surface);
+  --bs-table-hover-color: var(--bbl-ink);
+  color: var(--bbl-ink);
+  background-color: #ffffff;
+}
+
+.bbl-panel .table > :not(caption) > * > * {
+  background-color: #ffffff;
+  color: var(--bbl-ink);
+  border-bottom-color: var(--bbl-border);
+  box-shadow: none;
+}
+
+.bbl-panel .table > thead > tr > th {
+  color: var(--bbl-muted);
+  font-weight: 600;
+  background-color: #ffffff;
+}
+
 .bbl-panel-header {
   display: flex;
   justify-content: space-between;

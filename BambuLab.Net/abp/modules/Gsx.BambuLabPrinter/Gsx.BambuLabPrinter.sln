@@ -7,6 +7,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "sdk", "sdk", "{8F8273A4-CD3
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "BambuLab.Sdk", "..\..\..\..\BambuLab.Sdk\src\BambuLab.Sdk\BambuLab.Sdk.csproj", "{BA3A8713-8B83-4CC2-A1DE-F73C8B1A0ED9}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MiHome.Sdk", "..\..\..\..\MiHome.Sdk\src\MiHome.Sdk\MiHome.Sdk.csproj", "{E1010001-1111-4111-8111-000000000001}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{649A3FFA-182F-4E56-9717-E6A9A2BEC545}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.BambuLabPrinter.Domain.Shared", "src\Gsx.BambuLabPrinter.Domain.Shared\Gsx.BambuLabPrinter.Domain.Shared.csproj", "{D64C1577-4929-4B60-939E-96DE1534891A}"
@@ -46,6 +48,30 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.BambuLabPrinter.EntityFrameworkCore.Tests", "test\Gsx.BambuLabPrinter.EntityFrameworkCore.Tests\Gsx.BambuLabPrinter.EntityFrameworkCore.Tests.csproj", "{527F645C-C1FC-406E-8479-81386C8ECF13}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.BambuLabPrinter.HttpApi.Client.ConsoleTestApp", "test\Gsx.BambuLabPrinter.HttpApi.Client.ConsoleTestApp\Gsx.BambuLabPrinter.HttpApi.Client.ConsoleTestApp.csproj", "{1EDCD6D4-DF3A-4E3B-ABB6-C0D0B373EAB8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "mihome", "mihome", "{E1010000-1111-4111-8111-000000000010}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.Domain.Shared", "..\Gsx.MiHome\src\Gsx.MiHome.Domain.Shared\Gsx.MiHome.Domain.Shared.csproj", "{E1010002-1111-4111-8111-000000000002}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.Domain", "..\Gsx.MiHome\src\Gsx.MiHome.Domain\Gsx.MiHome.Domain.csproj", "{E1010003-1111-4111-8111-000000000003}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.Application.Contracts", "..\Gsx.MiHome\src\Gsx.MiHome.Application.Contracts\Gsx.MiHome.Application.Contracts.csproj", "{E1010004-1111-4111-8111-000000000004}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.Application", "..\Gsx.MiHome\src\Gsx.MiHome.Application\Gsx.MiHome.Application.csproj", "{E1010005-1111-4111-8111-000000000005}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.EntityFrameworkCore", "..\Gsx.MiHome\src\Gsx.MiHome.EntityFrameworkCore\Gsx.MiHome.EntityFrameworkCore.csproj", "{E1010006-1111-4111-8111-000000000006}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.HttpApi", "..\Gsx.MiHome\src\Gsx.MiHome.HttpApi\Gsx.MiHome.HttpApi.csproj", "{E1010007-1111-4111-8111-000000000007}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.Web", "..\Gsx.MiHome\src\Gsx.MiHome.Web\Gsx.MiHome.Web.csproj", "{E1010008-1111-4111-8111-000000000008}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "bridges", "bridges", "{E1010000-1111-4111-8111-000000000020}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.BambuLabPrinter.Notifications.MiHome", "..\Gsx.BambuLabPrinter.Notifications.MiHome\Gsx.BambuLabPrinter.Notifications.MiHome.csproj", "{E1010009-1111-4111-8111-000000000009}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Gsx.MiHome.EntityFrameworkCore.Tests", "..\Gsx.MiHome\test\Gsx.MiHome.EntityFrameworkCore.Tests\Gsx.MiHome.EntityFrameworkCore.Tests.csproj", "{E101000A-1111-4111-8111-00000000000A}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MiHome.Sdk.Tests", "..\..\..\..\MiHome.Sdk\tests\MiHome.Sdk.Tests\MiHome.Sdk.Tests.csproj", "{E101000B-1111-4111-8111-00000000000B}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -125,6 +151,50 @@ Global
 		{1EDCD6D4-DF3A-4E3B-ABB6-C0D0B373EAB8}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1EDCD6D4-DF3A-4E3B-ABB6-C0D0B373EAB8}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1EDCD6D4-DF3A-4E3B-ABB6-C0D0B373EAB8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010001-1111-4111-8111-000000000001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010001-1111-4111-8111-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010001-1111-4111-8111-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010001-1111-4111-8111-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010002-1111-4111-8111-000000000002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010002-1111-4111-8111-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010002-1111-4111-8111-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010002-1111-4111-8111-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010003-1111-4111-8111-000000000003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010003-1111-4111-8111-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010003-1111-4111-8111-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010003-1111-4111-8111-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010004-1111-4111-8111-000000000004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010004-1111-4111-8111-000000000004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010004-1111-4111-8111-000000000004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010004-1111-4111-8111-000000000004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010005-1111-4111-8111-000000000005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010005-1111-4111-8111-000000000005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010005-1111-4111-8111-000000000005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010005-1111-4111-8111-000000000005}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010006-1111-4111-8111-000000000006}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010006-1111-4111-8111-000000000006}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010006-1111-4111-8111-000000000006}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010006-1111-4111-8111-000000000006}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010007-1111-4111-8111-000000000007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010007-1111-4111-8111-000000000007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010007-1111-4111-8111-000000000007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010007-1111-4111-8111-000000000007}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010008-1111-4111-8111-000000000008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010008-1111-4111-8111-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010008-1111-4111-8111-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010008-1111-4111-8111-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1010009-1111-4111-8111-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1010009-1111-4111-8111-000000000009}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1010009-1111-4111-8111-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1010009-1111-4111-8111-000000000009}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E101000A-1111-4111-8111-00000000000A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E101000A-1111-4111-8111-00000000000A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E101000A-1111-4111-8111-00000000000A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E101000A-1111-4111-8111-00000000000A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E101000B-1111-4111-8111-00000000000B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E101000B-1111-4111-8111-00000000000B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E101000B-1111-4111-8111-00000000000B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E101000B-1111-4111-8111-00000000000B}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -148,6 +218,17 @@ Global
 		{90CB5DC4-C040-45C7-8900-9688B26405BC} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
 		{527F645C-C1FC-406E-8479-81386C8ECF13} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
 		{1EDCD6D4-DF3A-4E3B-ABB6-C0D0B373EAB8} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
+		{E1010001-1111-4111-8111-000000000001} = {8F8273A4-CD33-47C5-BA6F-DFE7259B7D45}
+		{E1010002-1111-4111-8111-000000000002} = {E1010000-1111-4111-8111-000000000010}
+		{E1010003-1111-4111-8111-000000000003} = {E1010000-1111-4111-8111-000000000010}
+		{E1010004-1111-4111-8111-000000000004} = {E1010000-1111-4111-8111-000000000010}
+		{E1010005-1111-4111-8111-000000000005} = {E1010000-1111-4111-8111-000000000010}
+		{E1010006-1111-4111-8111-000000000006} = {E1010000-1111-4111-8111-000000000010}
+		{E1010007-1111-4111-8111-000000000007} = {E1010000-1111-4111-8111-000000000010}
+		{E1010008-1111-4111-8111-000000000008} = {E1010000-1111-4111-8111-000000000010}
+		{E1010009-1111-4111-8111-000000000009} = {E1010000-1111-4111-8111-000000000020}
+		{E101000A-1111-4111-8111-00000000000A} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
+		{E101000B-1111-4111-8111-00000000000B} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {C66ECF5B-4230-6E57-890D-EA0AADA07F87}

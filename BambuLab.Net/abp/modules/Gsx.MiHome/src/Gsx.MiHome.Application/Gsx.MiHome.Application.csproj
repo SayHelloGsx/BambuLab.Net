@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\common.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace></RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.Ddd.Application" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Caching" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Mapperly" Version="11.0.1" />
+    <PackageReference Include="Riok.Mapperly" Version="4.3.1" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
+    <ProjectReference Include="..\..\..\..\..\..\MiHome.Sdk\src\MiHome.Sdk\MiHome.Sdk.csproj" />
+    <ProjectReference Include="..\Gsx.MiHome.Domain\Gsx.MiHome.Domain.csproj" />
+    <ProjectReference Include="..\Gsx.MiHome.Application.Contracts\Gsx.MiHome.Application.Contracts.csproj" />
+  </ItemGroup>
+</Project>

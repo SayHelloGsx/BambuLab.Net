@@ -51,6 +51,18 @@
                     params[pKey] = inp.value;
                 }
             });
+            box.querySelectorAll('.bbl-notify-param-multiselect').forEach(group => {
+                const pKey = group.dataset.paramKey;
+                if (pKey) {
+                    const selected = [];
+                    group.querySelectorAll('input[type="checkbox"]:checked').forEach(chk => {
+                        if (chk.value) {
+                            selected.push(chk.value);
+                        }
+                    });
+                    params[pKey] = selected.join(',');
+                }
+            });
             entry.parameters = params;
         });
     }
@@ -108,9 +120,66 @@
                 if (Array.isArray(p.parameters) && p.parameters.length > 0) {
                     paramsHtml = `<div class="row g-2 mt-1">` + p.parameters.map(param => {
                         const existingVal = (rule.parameters && rule.parameters[param.key]) || '';
+                        const inputType = (param.inputType || (param.isSecret ? 'password' : 'text')).toLowerCase();
+                        const options = Array.isArray(param.options) ? param.options : [];
+
+                        if (inputType === 'multiselect') {
+                            const selectedSet = new Set(
+                                String(existingVal)
+                                    .split(',')
+                                    .map(s => s.trim().toLowerCase())
+                                    .filter(Boolean)
+                            );
+
+                            let innerHtml;
+                            if (options.length === 0) {
+                                innerHtml = `<div class="alert alert-light border py-2 px-3 mb-0 small text-muted">${escapeHtml(param.emptyOptionsHint || param.placeholder || '-')}</div>`;
+                            } else {
+                                innerHtml = `<div class="d-flex flex-wrap gap-2 p-2 border rounded bg-white">` +
+                                    options.map((opt, idx) => {
+                                        const chkId = `NotifyMulti_${st.state}_${p.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_${param.key}_${idx}`;
+                                        const isChecked = selectedSet.has(String(opt.value).trim().toLowerCase()) ? 'checked' : '';
+                                        return `<div class="form-check mb-0 me-2">
+                                            <input class="form-check-input"
+                                                   type="checkbox"
+                                                   id="${escapeHtml(chkId)}"
+                                                   value="${escapeHtml(opt.value)}"
+                                                   ${isChecked} />
+                                            <label class="form-check-label small" for="${escapeHtml(chkId)}">
+                                                ${escapeHtml(opt.label)}
+                                            </label>
+                                        </div>`;
+                                    }).join('') + `</div>`;
+                            }
+
+                            return `<div class="col-12 bbl-notify-param-multiselect"
+                                         data-param-key="${escapeHtml(param.key)}"
+                                         data-param-label="${escapeHtml(param.displayName)}"
+                                         data-required="${param.isRequired ? 'true' : 'false'}">
+                                <label class="form-label small text-muted mb-1">${escapeHtml(param.displayName)}${param.isRequired ? ' *' : ''}</label>
+                                ${innerHtml}
+                            </div>`;
+                        }
+
+                        if (inputType === 'select') {
+                            const optsHtml = `<option value="">${escapeHtml(param.placeholder || '--')}</option>` +
+                                options.map(opt => {
+                                    const sel = String(opt.value).toLowerCase() === String(existingVal).toLowerCase() ? 'selected' : '';
+                                    return `<option value="${escapeHtml(opt.value)}" ${sel}>${escapeHtml(opt.label)}</option>`;
+                                }).join('');
+                            return `<div class="col-sm-6">
+                                <label class="form-label small text-muted mb-1">${escapeHtml(param.displayName)}${param.isRequired ? ' *' : ''}</label>
+                                <select class="form-select form-select-sm bbl-notify-param-input"
+                                        data-param-key="${escapeHtml(param.key)}"
+                                        ${param.isRequired ? 'required' : ''}>
+                                    ${optsHtml}
+                                </select>
+                            </div>`;
+                        }
+
                         return `<div class="col-sm-6">
                             <label class="form-label small text-muted mb-1">${escapeHtml(param.displayName)}${param.isRequired ? ' *' : ''}</label>
-                            <input type="${param.isSecret ? 'password' : 'text'}"
+                            <input type="${inputType === 'password' || param.isSecret ? 'password' : 'text'}"
                                    class="form-control form-control-sm bbl-notify-param-input"
                                    data-param-key="${escapeHtml(param.key)}"
                                    placeholder="${escapeHtml(param.placeholder || '')}"
@@ -289,9 +358,17 @@
         }
     });
 
-    document.getElementById('DeviceNotificationsForm').addEventListener('submit', async e => {
+        document.getElementById('DeviceNotificationsForm').addEventListener('submit', async e => {
         e.preventDefault();
         syncDraftFromDom();
+
+        for (const group of modalEl.querySelectorAll('.bbl-notify-param-multiselect[data-required="true"]')) {
+            if (group.querySelectorAll('input[type="checkbox"]:checked').length === 0) {
+                const label = group.dataset.paramLabel || group.dataset.paramKey || '';
+                abp.notify.warn(`${label}: ${l('Notification:RequiredParamMissing')}`);
+                return;
+            }
+        }
 
         const deviceId = document.getElementById('NotifyDeviceId').value;
         const stamp = document.getElementById('NotifyDeviceConcurrencyStamp').value;

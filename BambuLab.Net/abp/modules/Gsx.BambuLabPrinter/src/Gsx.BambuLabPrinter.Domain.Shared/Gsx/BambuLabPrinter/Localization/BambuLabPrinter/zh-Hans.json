@@ -333,6 +333,7 @@
     "Notification:BtnTestSend": "测试发送",
     "Notification:NotifySaved": "打印机通知规则已保存",
     "Notification:NotifyTestSent": "已向 {0} 发送测试通知",
+    "Notification:RequiredParamMissing": "请至少选择一项",
     "Notification:Provider:Console": "控制台输出 (Console)",
     "Notification:Provider:ConsoleDesc": "将格式化后的打印机状态通知直接打印到宿主程序标准控制台输出（stdout）。",
 

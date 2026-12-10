@@ -282,7 +282,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         var device = await DeviceRepository.GetAsync(id, includeDetails: true, cancellationToken: ct);
         await AccessChecker.EnsureDeviceAccessAsync(device);
 
-        return BuildNotificationSettingsDto(device);
+        return await BuildNotificationSettingsDtoAsync(device, ct);
     }
 
     [Authorize(BambuLabPrinterPermissions.Devices.Update)]
@@ -323,7 +323,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         device.SetNotificationRules(specs, () => GuidGenerator.Create());
 
         await DeviceRepository.UpdateAsync(device, autoSave: true, cancellationToken: ct);
-        return BuildNotificationSettingsDto(device);
+        return await BuildNotificationSettingsDtoAsync(device, ct);
     }
 
     [Authorize(BambuLabPrinterPermissions.Devices.Update)]
@@ -398,27 +398,23 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         await provider.SendAsync(context, ct);
     }
 
-    private DeviceNotificationSettingsDto BuildNotificationSettingsDto(Device device)
+    private async Task<DeviceNotificationSettingsDto> BuildNotificationSettingsDtoAsync(
+        Device device,
+        CancellationToken cancellationToken)
     {
-        var providers = NotificationProviderResolver.GetAll()
-            .Select(p => new NotificationProviderDto
+        var providers = new List<NotificationProviderDto>();
+        foreach (var p in NotificationProviderResolver.GetAll())
+        {
+            var parameters = await p.GetParametersAsync(device.OwnerId, L, cancellationToken);
+            providers.Add(new NotificationProviderDto
             {
                 Name = p.Name,
                 DisplayName = p.GetDisplayName(L),
                 Description = p.GetDescription(L),
                 SupportsCustomContent = p.SupportsCustomContent,
-                Parameters = p.ParameterDescriptors.Select(d => new NotificationProviderParameterDto
-                {
-                    Key = d.Key,
-                    DisplayName = L[d.DisplayNameLocalizationKey].Value,
-                    Placeholder = string.IsNullOrWhiteSpace(d.PlaceholderLocalizationKey)
-                        ? null
-                        : L[d.PlaceholderLocalizationKey!].Value,
-                    IsRequired = d.IsRequired,
-                    IsSecret = d.IsSecret
-                }).ToList()
-            })
-            .ToList();
+                Parameters = parameters.ToList()
+            });
+        }
 
         var states = OrderedTriggerStates
             .Select(s => new NotificationTriggerStateMetadataDto

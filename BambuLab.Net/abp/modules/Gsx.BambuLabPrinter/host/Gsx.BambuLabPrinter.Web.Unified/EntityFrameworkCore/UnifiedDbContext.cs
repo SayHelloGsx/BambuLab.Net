@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Gsx.MiHome.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.FeatureManagement.EntityFrameworkCore;
@@ -28,5 +29,6 @@ public class UnifiedDbContext : AbpDbContext<UnifiedDbContext>
         modelBuilder.ConfigureFeatureManagement();
         modelBuilder.ConfigureTenantManagement();
         modelBuilder.ConfigureBambuLabPrinter();
+        modelBuilder.ConfigureMiHome();
     }
 }

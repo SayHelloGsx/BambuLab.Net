@@ -4,6 +4,9 @@ using System.IO;
 using System.Linq;
 using Gsx.BambuLabPrinter.EntityFrameworkCore;
 using Gsx.BambuLabPrinter.MultiTenancy;
+using Gsx.BambuLabPrinter.Notifications.MiHome;
+using Gsx.MiHome;
+using Gsx.MiHome.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors;
@@ -37,6 +40,10 @@ namespace Gsx.BambuLabPrinter;
     typeof(BambuLabPrinterApplicationModule),
     typeof(BambuLabPrinterEntityFrameworkCoreModule),
     typeof(BambuLabPrinterHttpApiModule),
+    typeof(MiHomeApplicationModule),
+    typeof(MiHomeEntityFrameworkCoreModule),
+    typeof(MiHomeHttpApiModule),
+    typeof(BambuLabPrinterNotificationsMiHomeModule),
     typeof(AbpAspNetCoreMvcUiMultiTenancyModule),
     typeof(AbpAutofacModule),
     typeof(AbpCachingStackExchangeRedisModule),
@@ -82,6 +89,14 @@ public class BambuLabPrinterHttpApiHostModule : AbpModule
                     Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.BambuLabPrinter.Application.Contracts"));
                 options.FileSets.ReplaceEmbeddedByPhysical<BambuLabPrinterApplicationModule>(
                     Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.BambuLabPrinter.Application"));
+                options.FileSets.ReplaceEmbeddedByPhysical<MiHomeDomainSharedModule>(
+                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.MiHome{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.MiHome.Domain.Shared"));
+                options.FileSets.ReplaceEmbeddedByPhysical<MiHomeDomainModule>(
+                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.MiHome{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.MiHome.Domain"));
+                options.FileSets.ReplaceEmbeddedByPhysical<MiHomeApplicationContractsModule>(
+                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.MiHome{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.MiHome.Application.Contracts"));
+                options.FileSets.ReplaceEmbeddedByPhysical<MiHomeApplicationModule>(
+                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.MiHome{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.MiHome.Application"));
             });
         }
 

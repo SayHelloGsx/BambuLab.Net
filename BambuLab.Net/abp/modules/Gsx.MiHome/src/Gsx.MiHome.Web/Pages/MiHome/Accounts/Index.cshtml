@@ -1,0 +1,159 @@
+@page
+@model Gsx.MiHome.Web.Pages.MiHome.Accounts.IndexModel
+@section styles {
+    <abp-style src="/css/mihome.css" />
+}
+@section scripts {
+    <abp-script src="/Pages/MiHome/Accounts/index.js" />
+}
+
+<div class="mihome-workspace"
+     id="MiHomeAccountsApp"
+     data-can-create="@Model.CanCreate.ToString().ToLowerInvariant()"
+     data-can-update="@Model.CanUpdate.ToString().ToLowerInvariant()"
+     data-can-delete="@Model.CanDelete.ToString().ToLowerInvariant()"
+     data-can-sync="@Model.CanSyncSpeakers.ToString().ToLowerInvariant()">
+
+    <div class="mihome-page-header">
+        <div>
+            <h1 class="mihome-page-title">@L["Accounts:PageTitle"]</h1>
+            <p class="mihome-page-subtitle">@L["Accounts:PageSubtitle"]</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary" href="/MiHome/Speakers">@L["Accounts:BtnManageSpeakers"]</a>
+            @if (Model.CanCreate)
+            {
+                <button type="button" class="btn mihome-btn-primary" id="BtnOpenBindMiAccount">@L["Accounts:BtnBind"]</button>
+            }
+        </div>
+    </div>
+
+    <div class="mihome-panel">
+        <div class="row g-2 align-items-center mb-3">
+            <div class="col-sm-6 col-md-4">
+                <input type="search" id="MiAccountSearchInput" class="form-control" placeholder="@L["Accounts:SearchPlaceholder"]" />
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-outline-secondary" id="BtnRefreshMiAccounts">@L["Common:Refresh"]</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" id="MiAccountsTable">
+                <thead>
+                    <tr>
+                        <th>@L["Accounts:ColDisplayName"]</th>
+                        <th>@L["Accounts:ColXiaomiUserId"]</th>
+                        <th>@L["Accounts:ColLoginMethod"]</th>
+                        <th>@L["Accounts:ColSessionStatus"]</th>
+                        <th>@L["Accounts:ColExpiresAt"]</th>
+                        <th class="text-end">@L["Common:Actions"]</th>
+                    </tr>
+                </thead>
+                <tbody id="MiAccountsTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="BindMiAccountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="BindMiAccountModalTitle">@L["Accounts:BindModalTitle"]</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common:Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="TargetMiAccountId" />
+                <input type="hidden" id="TargetMiAccountStamp" />
+
+                <div class="mb-3">
+                    <label class="form-label" for="MiAccountDisplayName">@L["Accounts:LabelDisplayName"]</label>
+                    <input type="text"
+                           class="form-control"
+                           id="MiAccountDisplayName"
+                           maxlength="128"
+                           placeholder="@L["Accounts:PlaceholderDisplayName"]" />
+                </div>
+
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active"
+                                id="TabBtnQrLogin"
+                                data-bs-toggle="tab"
+                                data-bs-target="#TabPaneQrLogin"
+                                type="button"
+                                role="tab">
+                            @L["Accounts:TabQrLogin"]
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link"
+                                id="TabBtnManualToken"
+                                data-bs-toggle="tab"
+                                data-bs-target="#TabPaneManualToken"
+                                type="button"
+                                role="tab">
+                            @L["Accounts:TabManualToken"]
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active text-center py-2" id="TabPaneQrLogin" role="tabpanel">
+                        <p class="fw-medium mb-2">@L["Accounts:QrScanPrompt"]</p>
+                        <div class="mihome-qr-frame mb-2">
+                            <div id="MiQrSpinner" class="spinner-border text-success" role="status"></div>
+                            <img id="MiQrImage" class="d-none" alt="MiHome QR Code" />
+                        </div>
+                        <div id="MiQrStatusText" class="small text-muted mb-2">@L["Accounts:QrLoading"]</div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="BtnRefreshMiQr">
+                            @L["Accounts:BtnRefreshQr"]
+                        </button>
+                    </div>
+
+                    <div class="tab-pane fade" id="TabPaneManualToken" role="tabpanel">
+                        <form id="ManualMiTokenForm" autocomplete="off">
+                            <div class="mb-3" id="ManualUserIdGroup">
+                                <label class="form-label" for="ManualXiaomiUserId">@L["Accounts:LabelXiaomiUserId"]</label>
+                                <input type="text"
+                                       class="form-control mihome-mono"
+                                       id="ManualXiaomiUserId"
+                                       maxlength="64"
+                                       placeholder="@L["Accounts:PlaceholderXiaomiUserId"]" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="ManualServiceToken">@L["Accounts:LabelServiceToken"]</label>
+                                <textarea class="form-control mihome-mono"
+                                          id="ManualServiceToken"
+                                          rows="2"
+                                          required
+                                          placeholder="@L["Accounts:PlaceholderServiceToken"]"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="ManualSsecurity">@L["Accounts:LabelSsecurity"]</label>
+                                <input type="text"
+                                       class="form-control mihome-mono"
+                                       id="ManualSsecurity"
+                                       required
+                                       placeholder="@L["Accounts:PlaceholderSsecurity"]" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="ManualPassToken">@L["Accounts:LabelPassToken"]</label>
+                                <input type="password"
+                                       class="form-control mihome-mono"
+                                       id="ManualPassToken"
+                                       placeholder="@L["Accounts:PlaceholderPassToken"]" />
+                            </div>
+                            <div class="d-flex justify-content-end">
+                                <button type="submit" class="btn mihome-btn-primary" id="BtnSubmitManualToken">
+                                    @L["Accounts:BtnVerifyAndSaveToken"]
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

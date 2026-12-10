@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Gsx.MiHome.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore;
 
 namespace Gsx.BambuLabPrinter.EntityFrameworkCore;
@@ -16,5 +17,6 @@ public class BambuLabPrinterHttpApiHostMigrationsDbContext : AbpDbContext<BambuL
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.ConfigureBambuLabPrinter();
+        modelBuilder.ConfigureMiHome();
     }
 }
