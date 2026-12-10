@@ -13,7 +13,7 @@
 - **双模腔体相机 (`BambuLab.Sdk.Camera`)**：内置 P1/A1 系列 6000 端口 TLS 二进制认证与实时 JPEG 帧流抓取（`CaptureSnapshotAsync` / `ReadFramesAsync`），以及 X1/H2D 系列 322 端口 RTSPS 流描述。
 
 ### 2. `Gsx.BambuLabPrinter` (`BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/Gsx.BambuLabPrinter.sln`)
-基于 **`.NET 10` + `ABP 10.6.0` + `Volo.Abp.Mapperly` + `PostgreSQL`** 的标准分层模块：
+基于 **`.NET 11` + `ABP 11.0.1` + `Volo.Abp.Mapperly` + `SQLite`** 的标准分层模块：
 - **领域与持久化 (`Domain.Shared` / `Domain` / `EntityFrameworkCore`)**：支持多租户 `IMultiTenant`、乐观并发令牌 `ConcurrencyStamp`、凭据全链路加密落库（`IStringEncryptionService`）以及用户归属隔离 + `ManageAll` 管理权限穿透。
 - **混合连接池与事件总线 (`Application`)**：`PrinterSessionManager` 支持设备级 `AutoConnect` 后台常驻守护与按需空闲超时释放，自动刷新分布式遥测缓存并发布 `PrinterStatusChangedEto`、`PrintJobFinishedEto`、`PrinterHmsFaultEto` 分布式事件。
 - **HTTP REST API 与完整 MVC 控制台 (`HttpApi` / `Web` / `Web.Unified`)**：提供拓竹云账号三合一绑定页、3D 打印机机群管理页及单机实时监控与操作工作台（温度/风速/四档调速/跳过零件/AMS 可视化/6000 相机快照/SD 卡 FTPS 直通切片管理）。

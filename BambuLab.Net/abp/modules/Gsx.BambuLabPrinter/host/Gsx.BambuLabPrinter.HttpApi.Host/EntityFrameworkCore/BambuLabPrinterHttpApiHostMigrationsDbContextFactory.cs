@@ -10,11 +10,10 @@ public class BambuLabPrinterHttpApiHostMigrationsDbContextFactory : IDesignTimeD
 {
     public BambuLabPrinterHttpApiHostMigrationsDbContext CreateDbContext(string[] args)
     {
-        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
         var configuration = BuildConfiguration();
 
         var builder = new DbContextOptionsBuilder<BambuLabPrinterHttpApiHostMigrationsDbContext>()
-            .UseNpgsql(configuration.GetConnectionString("BambuLabPrinter"));
+            .UseSqlite(configuration.GetConnectionString("BambuLabPrinter"));
 
         return new BambuLabPrinterHttpApiHostMigrationsDbContext(builder.Options);
     }

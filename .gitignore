@@ -212,6 +212,14 @@ UpgradeLog*.htm
 *.mdf
 *.ldf
 
+# SQLite database files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
 # Business Intelligence projects
 *.rdl.data
 *.bim.layout

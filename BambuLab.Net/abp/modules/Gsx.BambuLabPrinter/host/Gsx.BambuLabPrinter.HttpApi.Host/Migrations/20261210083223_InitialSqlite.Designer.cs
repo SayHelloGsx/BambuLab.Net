@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using Volo.Abp.EntityFrameworkCore;
 
 #nullable disable
@@ -13,105 +12,102 @@ using Volo.Abp.EntityFrameworkCore;
 namespace Gsx.BambuLabPrinter.Migrations;
 
 [DbContext(typeof(BambuLabPrinterHttpApiHostMigrationsDbContext))]
-[Migration("20261210065113_AddMiHomeModule")]
-partial class _20261210065113_AddMiHomeModule
+[Migration("20261210083223_InitialSqlite")]
+partial class _20261210083223_InitialSqlite
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("_Abp_DatabaseProvider", EfCoreDatabaseProvider.PostgreSql)
-            .HasAnnotation("ProductVersion", "11.0.0")
-            .HasAnnotation("Relational:MaxIdentifierLength", 63);
-
-        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+            .HasAnnotation("_Abp_DatabaseProvider", EfCoreDatabaseProvider.Sqlite)
+            .HasAnnotation("ProductVersion", "11.0.0");
 
         modelBuilder.Entity("Gsx.BambuLabPrinter.Accounts.BambuLabAccount", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Account")
                     .IsRequired()
                     .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("CloudType")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("ConcurrencyStamp")
                     .IsConcurrencyToken()
                     .IsRequired()
                     .HasMaxLength(40)
-                    .HasColumnType("character varying(40)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ConcurrencyStamp");
 
                 b.Property<DateTime>("CreationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreationTime");
 
                 b.Property<Guid?>("CreatorId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreatorId");
 
                 b.Property<Guid?>("DeleterId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeleterId");
 
                 b.Property<DateTime?>("DeletionTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeletionTime");
 
                 b.Property<string>("EncryptedAccessToken")
                     .HasMaxLength(4096)
-                    .HasColumnType("character varying(4096)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("EncryptedPassword")
                     .HasMaxLength(4096)
-                    .HasColumnType("character varying(4096)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("EncryptedRefreshToken")
                     .HasMaxLength(4096)
-                    .HasColumnType("character varying(4096)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ExtraProperties")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ExtraProperties");
 
                 b.Property<bool>("IsDeleted")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("boolean")
+                    .HasColumnType("INTEGER")
                     .HasDefaultValue(false)
                     .HasColumnName("IsDeleted");
 
                 b.Property<DateTime?>("LastModificationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModificationTime");
 
                 b.Property<Guid?>("LastModifierId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModifierId");
 
                 b.Property<int>("LoginMethod")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("OwnerId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("TenantId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("TenantId");
 
                 b.Property<DateTime?>("TokenExpiresAtUtc")
-                    .HasColumnType("timestamp without time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("UserName")
                     .IsRequired()
                     .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -126,95 +122,95 @@ partial class _20261210065113_AddMiHomeModule
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("AccountId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("AutoConnect")
-                    .HasColumnType("boolean");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("ConcurrencyStamp")
                     .IsConcurrencyToken()
                     .IsRequired()
                     .HasMaxLength(40)
-                    .HasColumnType("character varying(40)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ConcurrencyStamp");
 
                 b.Property<int>("ConnectionMode")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreationTime");
 
                 b.Property<Guid?>("CreatorId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreatorId");
 
                 b.Property<Guid?>("DeleterId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeleterId");
 
                 b.Property<DateTime?>("DeletionTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeletionTime");
 
                 b.Property<string>("EncryptedAccessCode")
                     .HasMaxLength(1024)
-                    .HasColumnType("character varying(1024)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ExtraProperties")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ExtraProperties");
 
                 b.Property<string>("IpAddress")
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("IsDeleted")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("boolean")
+                    .HasColumnType("INTEGER")
                     .HasDefaultValue(false)
                     .HasColumnName("IsDeleted");
 
                 b.Property<bool>("IsEnabled")
-                    .HasColumnType("boolean");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("LastModificationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModificationTime");
 
                 b.Property<Guid?>("LastModifierId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModifierId");
 
                 b.Property<string>("ModelName")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("OwnerId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ProductName")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Serial")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("TenantId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("TenantId");
 
                 b.HasKey("Id");
@@ -233,29 +229,29 @@ partial class _20261210065113_AddMiHomeModule
         modelBuilder.Entity("Gsx.BambuLabPrinter.Devices.DeviceNotificationRule", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("CustomTemplate")
                     .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("DeviceId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("IsEnabled")
-                    .HasColumnType("boolean");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("ParametersJson")
                     .HasMaxLength(4096)
-                    .HasColumnType("character varying(4096)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ProviderName")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("TriggerState")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -269,65 +265,65 @@ partial class _20261210065113_AddMiHomeModule
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ConcurrencyStamp")
                     .IsConcurrencyToken()
                     .IsRequired()
                     .HasMaxLength(40)
-                    .HasColumnType("character varying(40)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ConcurrencyStamp");
 
                 b.Property<string>("Email")
                     .IsRequired()
                     .HasMaxLength(256)
-                    .HasColumnType("character varying(256)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("Email");
 
                 b.Property<bool>("EmailConfirmed")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("boolean")
+                    .HasColumnType("INTEGER")
                     .HasDefaultValue(false)
                     .HasColumnName("EmailConfirmed");
 
                 b.Property<string>("ExtraProperties")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ExtraProperties");
 
                 b.Property<bool>("IsActive")
-                    .HasColumnType("boolean")
+                    .HasColumnType("INTEGER")
                     .HasColumnName("IsActive");
 
                 b.Property<string>("Name")
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("Name");
 
                 b.Property<string>("PhoneNumber")
                     .HasMaxLength(16)
-                    .HasColumnType("character varying(16)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("PhoneNumber");
 
                 b.Property<bool>("PhoneNumberConfirmed")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("boolean")
+                    .HasColumnType("INTEGER")
                     .HasDefaultValue(false)
                     .HasColumnName("PhoneNumberConfirmed");
 
                 b.Property<string>("Surname")
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("Surname");
 
                 b.Property<Guid?>("TenantId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("TenantId");
 
                 b.Property<string>("UserName")
                     .IsRequired()
                     .HasMaxLength(256)
-                    .HasColumnType("character varying(256)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("UserName");
 
                 b.HasKey("Id");
@@ -343,95 +339,95 @@ partial class _20261210065113_AddMiHomeModule
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("CUserId")
                     .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ConcurrencyStamp")
                     .IsConcurrencyToken()
                     .IsRequired()
                     .HasMaxLength(40)
-                    .HasColumnType("character varying(40)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ConcurrencyStamp");
 
                 b.Property<DateTime>("CreationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreationTime");
 
                 b.Property<Guid?>("CreatorId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreatorId");
 
                 b.Property<Guid?>("DeleterId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeleterId");
 
                 b.Property<DateTime?>("DeletionTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeletionTime");
 
                 b.Property<string>("DeviceId")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("DisplayName")
                     .IsRequired()
                     .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("EncryptedPassToken")
                     .HasMaxLength(4096)
-                    .HasColumnType("character varying(4096)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("EncryptedServiceToken")
                     .IsRequired()
                     .HasMaxLength(4096)
-                    .HasColumnType("character varying(4096)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("EncryptedSsecurity")
                     .IsRequired()
                     .HasMaxLength(4096)
-                    .HasColumnType("character varying(4096)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ExtraProperties")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ExtraProperties");
 
                 b.Property<bool>("IsDeleted")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("boolean")
+                    .HasColumnType("INTEGER")
                     .HasDefaultValue(false)
                     .HasColumnName("IsDeleted");
 
                 b.Property<DateTime?>("LastModificationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModificationTime");
 
                 b.Property<Guid?>("LastModifierId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModifierId");
 
                 b.Property<int>("LoginMethod")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("OwnerId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("TenantId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("TenantId");
 
                 b.Property<DateTime?>("TokenExpiresAtUtc")
-                    .HasColumnType("timestamp without time zone");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("XiaomiUserId")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -446,86 +442,86 @@ partial class _20261210065113_AddMiHomeModule
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ConcurrencyStamp")
                     .IsConcurrencyToken()
                     .IsRequired()
                     .HasMaxLength(40)
-                    .HasColumnType("character varying(40)")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ConcurrencyStamp");
 
                 b.Property<DateTime>("CreationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreationTime");
 
                 b.Property<Guid?>("CreatorId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("CreatorId");
 
                 b.Property<Guid?>("DeleterId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeleterId");
 
                 b.Property<DateTime?>("DeletionTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("DeletionTime");
 
                 b.Property<string>("Did")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("character varying(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ExtraProperties")
                     .IsRequired()
-                    .HasColumnType("text")
+                    .HasColumnType("TEXT")
                     .HasColumnName("ExtraProperties");
 
                 b.Property<bool>("IsDeleted")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("boolean")
+                    .HasColumnType("INTEGER")
                     .HasDefaultValue(false)
                     .HasColumnName("IsDeleted");
 
                 b.Property<bool>("IsEnabled")
-                    .HasColumnType("boolean");
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("IsOnline")
-                    .HasColumnType("boolean");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("LastModificationTime")
-                    .HasColumnType("timestamp without time zone")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModificationTime");
 
                 b.Property<Guid?>("LastModifierId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("LastModifierId");
 
                 b.Property<string>("Model")
                     .IsRequired()
                     .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(128)
-                    .HasColumnType("character varying(128)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("OwnerId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("TenantId")
-                    .HasColumnType("uuid")
+                    .HasColumnType("TEXT")
                     .HasColumnName("TenantId");
 
                 b.Property<int>("TtsAiid")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("TtsSiid")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 

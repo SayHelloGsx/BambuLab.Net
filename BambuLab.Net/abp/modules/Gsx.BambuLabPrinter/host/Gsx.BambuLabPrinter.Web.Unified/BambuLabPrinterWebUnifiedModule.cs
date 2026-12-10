@@ -1,5 +1,7 @@
 using System;
+using System.Data.Common;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Gsx.BambuLabPrinter.EntityFrameworkCore;
 using Gsx.BambuLabPrinter.MultiTenancy;
@@ -9,6 +11,8 @@ using Gsx.MiHome;
 using Gsx.MiHome.EntityFrameworkCore;
 using Gsx.MiHome.Web;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -24,7 +28,7 @@ using Volo.Abp.Autofac;
 using Volo.Abp.Data;
 using Volo.Abp.Emailing;
 using Volo.Abp.EntityFrameworkCore;
-using Volo.Abp.EntityFrameworkCore.PostgreSql;
+using Volo.Abp.EntityFrameworkCore.Sqlite;
 using Volo.Abp.FeatureManagement;
 using Volo.Abp.FeatureManagement.EntityFrameworkCore;
 using Volo.Abp.Identity;
@@ -63,7 +67,7 @@ namespace Gsx.BambuLabPrinter;
     typeof(AbpAccountWebModule),
     typeof(AbpAccountApplicationModule),
     typeof(AbpAccountHttpApiModule),
-    typeof(AbpEntityFrameworkCorePostgreSqlModule),
+    typeof(AbpEntityFrameworkCoreSqliteModule),
     typeof(AbpSettingManagementEntityFrameworkCoreModule),
     typeof(AbpPermissionManagementEntityFrameworkCoreModule),
     typeof(AbpPermissionManagementApplicationModule),
@@ -87,18 +91,17 @@ namespace Gsx.BambuLabPrinter;
 )]
 public class BambuLabPrinterWebUnifiedModule : AbpModule
 {
-    public override void PreConfigureServices(ServiceConfigurationContext context)
-    {
-        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
-    }
-
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         var hostingEnvironment = context.Services.GetHostingEnvironment();
 
         Configure<AbpDbContextOptions>(options =>
         {
-            options.UseNpgsql();
+            options.PreConfigure(dbContextConfigurationContext =>
+            {
+                dbContextConfigurationContext.DbContextOptions.AddInterceptors(SqliteWalConnectionInterceptor.Instance);
+            });
+            options.UseSqlite();
         });
 
         if (hostingEnvironment.IsDevelopment())
@@ -201,4 +204,34 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
 public class BambuLabPrinterUnifiedBrandingProvider : DefaultBrandingProvider
 {
     public override string AppName => "BambuLab.Net";
+}
+
+internal sealed class SqliteWalConnectionInterceptor : DbConnectionInterceptor
+{
+    public static SqliteWalConnectionInterceptor Instance { get; } = new();
+
+    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+    {
+        if (connection is SqliteConnection sqliteConnection &&
+            !string.Equals(sqliteConnection.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            using var command = sqliteConnection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;";
+            command.ExecuteNonQuery();
+        }
+    }
+
+    public override async Task ConnectionOpenedAsync(
+        DbConnection connection,
+        ConnectionEndEventData eventData,
+        CancellationToken cancellationToken = default)
+    {
+        if (connection is SqliteConnection sqliteConnection &&
+            !string.Equals(sqliteConnection.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            await using var command = sqliteConnection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
 }

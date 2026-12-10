@@ -71,7 +71,7 @@ builder.Entity<Order>(b =>
 - Include `TenantId` (and soft-delete filter predicates where unique-among-active semantics apply) in unique indexes on multi-tenant entities.
 - Map parent-child relationships within an aggregate (`HasMany`/`WithOne`); use ID-only scalar properties between separate aggregates.
 - **Object / Module Entity Extensions**: By default, `ExtraProperties` persist in a single JSON column. When an extended property on a pre-built module entity needs SQL indexing or LINQ filtering, map it to a real column via `ObjectExtensionManager.Instance.MapEfCoreProperty(...)` in the host/EF Core extension mappings class and create a migration.
-- **PostgreSQL + SQLite parity**: `Gsx.BambuLabPrinter` runs PostgreSQL (`Npgsql`) in hosts (currently setting `AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true)` in host `PreConfigureServices`) and SQLite in EF Core tests. Review filtered indexes, `DateTime` kinds, collation, case sensitivity, and raw SQL against PostgreSQL — a passing SQLite test does not prove PostgreSQL compatibility.
+- **SQLite hosts & provider portability**: `Gsx.BambuLabPrinter` hosts use SQLite (`Volo.Abp.EntityFrameworkCore.Sqlite` with WAL mode) and EF Core tests use SQLite in-memory. Keep reusable module mappings, indexes, `DateTime` handling, and LINQ queries provider-agnostic (no provider-specific column types or raw SQL).
 
 ## DbContext, repositories, and tracking
 

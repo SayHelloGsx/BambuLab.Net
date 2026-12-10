@@ -10,11 +10,10 @@ public class UnifiedDbContextFactory : IDesignTimeDbContextFactory<UnifiedDbCont
 {
     public UnifiedDbContext CreateDbContext(string[] args)
     {
-        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
         var configuration = BuildConfiguration();
 
         var builder = new DbContextOptionsBuilder<UnifiedDbContext>()
-            .UseNpgsql(configuration.GetConnectionString("Default"));
+            .UseSqlite(configuration.GetConnectionString("Default"));
 
         return new UnifiedDbContext(builder.Options);
     }
