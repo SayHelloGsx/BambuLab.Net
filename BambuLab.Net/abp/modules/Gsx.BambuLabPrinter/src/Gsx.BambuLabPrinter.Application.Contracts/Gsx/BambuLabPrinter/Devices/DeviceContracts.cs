@@ -32,6 +32,7 @@ public class DeviceDto : ExtensibleAuditedEntityDto<Guid>, IHasConcurrencyStamp
     public DateTime? LastReportAtUtc { get; set; }
     public string? CurrentGcodeState { get; set; }
     public int? CurrentProgressPercent { get; set; }
+    public int? RemainingMinutes { get; set; }
     public float? NozzleTemperature { get; set; }
     public float? BedTemperature { get; set; }
     public int EnabledNotificationCount { get; set; }

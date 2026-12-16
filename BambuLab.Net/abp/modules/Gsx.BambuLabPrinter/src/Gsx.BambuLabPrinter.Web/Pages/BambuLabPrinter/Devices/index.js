@@ -23,7 +23,70 @@
         return div.innerHTML;
     }
 
-    async function loadDevices() {
+    function formatRemainingMinutes(totalMinutes) {
+        if (totalMinutes == null || totalMinutes < 0) return null;
+        const hours = Math.floor(totalMinutes / 60);
+        const mins = totalMinutes % 60;
+        return hours > 0
+            ? l('Device:RemainingHoursMinutes', hours, mins)
+            : l('Device:RemainingMinutes', mins);
+    }
+
+    const AUTO_REFRESH_INTERVAL_MS = 30000;
+    const AUTO_REFRESH_SECONDS = Math.round(AUTO_REFRESH_INTERVAL_MS / 1000);
+    const AUTO_REFRESH_STORAGE_KEY = 'bbl.devices.autoRefresh';
+    const toggleAutoRefresh = document.getElementById('ToggleAutoRefreshDevices');
+    const labelAutoRefresh = document.getElementById('LabelAutoRefreshDevices');
+    let autoRefreshTimer = null;
+    let isLoadingDevices = false;
+
+    if (labelAutoRefresh) {
+        labelAutoRefresh.textContent = l('Device:SwitchAutoRefresh', AUTO_REFRESH_SECONDS);
+    }
+
+    function loadAutoRefreshPreference() {
+        try {
+            const saved = window.localStorage.getItem(AUTO_REFRESH_STORAGE_KEY);
+            return saved === null ? true : saved === 'true';
+        } catch {
+            return true;
+        }
+    }
+
+    function saveAutoRefreshPreference(enabled) {
+        try {
+            window.localStorage.setItem(AUTO_REFRESH_STORAGE_KEY, enabled ? 'true' : 'false');
+        } catch {
+            // Ignore storage errors (e.g. private browsing restrictions)
+        }
+    }
+
+    let autoRefreshEnabled = loadAutoRefreshPreference();
+    if (toggleAutoRefresh) {
+        toggleAutoRefresh.checked = autoRefreshEnabled;
+    }
+
+    function stopAutoRefresh() {
+        if (autoRefreshTimer !== null) {
+            clearTimeout(autoRefreshTimer);
+            autoRefreshTimer = null;
+        }
+    }
+
+    function scheduleAutoRefresh() {
+        stopAutoRefresh();
+        if (!autoRefreshEnabled || document.hidden) return;
+        autoRefreshTimer = setTimeout(() => {
+            loadDevices({ silent: true });
+        }, AUTO_REFRESH_INTERVAL_MS);
+    }
+
+    async function loadDevices(options) {
+        const silent = !!(options && options.silent);
+        if (isLoadingDevices) return;
+        isLoadingDevices = true;
+        stopAutoRefresh();
+
         const container = document.getElementById('DevicesFleetContainer');
         const filter = document.getElementById('DeviceSearchInput').value.trim();
         const mode = document.getElementById('FilterConnectionMode').value;
@@ -33,10 +96,14 @@
         if (mode !== '') qs.set('ConnectionMode', mode);
 
         try {
-            const res = await abp.ajax({
+            const ajaxOptions = {
                 url: '/api/bambulab-printer/devices' + (qs.toString() ? '?' + qs.toString() : ''),
                 type: 'GET'
-            });
+            };
+            if (silent) {
+                ajaxOptions.abpHandleError = false;
+            }
+            const res = await abp.ajax(ajaxOptions);
 
             if (!res.items || res.items.length === 0) {
                 container.innerHTML = `<div class="bbl-empty-state" style="grid-column: 1 / -1;">
@@ -52,6 +119,7 @@
                 const hasTelemetry = isPrinterOnline || !!d.lastReportAtUtc;
                 const isPrinting = isPrinterOnline && (d.currentGcodeState === 'RUNNING' || d.currentGcodeState === 'PREPARE');
                 const pct = d.currentProgressPercent ?? 0;
+                const remainingText = isPrinting ? formatRemainingMinutes(d.remainingMinutes) : null;
 
                 let sessionBadge;
                 if (isPrinterOnline) {
@@ -112,7 +180,7 @@
                         <div>
                             <div class="d-flex justify-content-between small text-muted mb-1">
                                 <span>${escapeHtml(l('Device:MetricPrintProgress'))}</span>
-                                <span class="bbl-tabular">${pct}%</span>
+                                <span class="bbl-tabular">${remainingText ? `${escapeHtml(l('Device:MetricRemainingTime'))} ${escapeHtml(remainingText)} · ` : ''}${pct}%</span>
                             </div>
                             <div class="bbl-progress-track">
                                 <div class="bbl-progress-fill" style="width: ${Math.min(100, Math.max(0, pct))}%;"></div>
@@ -126,7 +194,12 @@
                 </div>`;
             }).join('');
         } catch (err) {
-            container.innerHTML = `<div class="text-danger">${escapeHtml(l('Device:LoadFleetFailed'))}</div>`;
+            if (!silent) {
+                container.innerHTML = `<div class="text-danger">${escapeHtml(l('Device:LoadFleetFailed'))}</div>`;
+            }
+        } finally {
+            isLoadingDevices = false;
+            scheduleAutoRefresh();
         }
     }
 
@@ -289,11 +362,31 @@
         await loadDevices();
     });
 
-    document.getElementById('BtnRefreshDevices').addEventListener('click', loadDevices);
-    document.getElementById('FilterConnectionMode').addEventListener('change', loadDevices);
+    document.getElementById('BtnRefreshDevices').addEventListener('click', () => loadDevices());
+    document.getElementById('FilterConnectionMode').addEventListener('change', () => loadDevices());
     document.getElementById('DeviceSearchInput').addEventListener('keydown', e => {
         if (e.key === 'Enter') loadDevices();
     });
+
+    toggleAutoRefresh?.addEventListener('change', () => {
+        autoRefreshEnabled = toggleAutoRefresh.checked;
+        saveAutoRefreshPreference(autoRefreshEnabled);
+        if (autoRefreshEnabled) {
+            scheduleAutoRefresh();
+        } else {
+            stopAutoRefresh();
+        }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            stopAutoRefresh();
+        } else if (autoRefreshEnabled) {
+            loadDevices({ silent: true });
+        }
+    });
+
+    window.addEventListener('pagehide', stopAutoRefresh);
 
     loadDevices();
 })();
