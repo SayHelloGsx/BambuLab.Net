@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\common.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace></RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Volo.Abp.AspNetCore" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Autofac" Version="11.0.1" />
+    <PackageReference Include="Volo.Abp.Settings" Version="11.0.1" />
+    <ProjectReference Include="..\Gsx.Setup.Domain\Gsx.Setup.Domain.csproj" />
+  </ItemGroup>
+</Project>

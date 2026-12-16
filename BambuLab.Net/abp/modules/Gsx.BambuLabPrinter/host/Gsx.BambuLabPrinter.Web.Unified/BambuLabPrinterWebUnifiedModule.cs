@@ -1,17 +1,24 @@
 using System;
 using System.Data.Common;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Gsx.BambuLabPrinter.EntityFrameworkCore;
 using Gsx.BambuLabPrinter.MultiTenancy;
 using Gsx.BambuLabPrinter.Notifications.MiHome;
+using Gsx.BambuLabPrinter.Setup;
+using Gsx.BambuLabPrinter.Setup.Database;
 using Gsx.BambuLabPrinter.Web;
 using Gsx.MiHome;
 using Gsx.MiHome.EntityFrameworkCore;
 using Gsx.MiHome.Web;
+using Gsx.Setup;
+using Gsx.Setup.Hosting;
+using Gsx.Setup.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,6 +35,7 @@ using Volo.Abp.Autofac;
 using Volo.Abp.Data;
 using Volo.Abp.Emailing;
 using Volo.Abp.EntityFrameworkCore;
+using Volo.Abp.EntityFrameworkCore.PostgreSql;
 using Volo.Abp.EntityFrameworkCore.Sqlite;
 using Volo.Abp.FeatureManagement;
 using Volo.Abp.FeatureManagement.EntityFrameworkCore;
@@ -62,12 +70,18 @@ namespace Gsx.BambuLabPrinter;
     typeof(MiHomeHttpApiModule),
     typeof(MiHomeEntityFrameworkCoreModule),
     typeof(BambuLabPrinterNotificationsMiHomeModule),
+    typeof(SetupApplicationModule),
+    typeof(SetupHttpApiModule),
+    typeof(SetupWebModule),
+    typeof(SetupHostingModule),
+    typeof(BambuLabPrinterSetupModule),
     typeof(AbpAuditLoggingEntityFrameworkCoreModule),
     typeof(AbpAutofacModule),
     typeof(AbpAccountWebModule),
     typeof(AbpAccountApplicationModule),
     typeof(AbpAccountHttpApiModule),
     typeof(AbpEntityFrameworkCoreSqliteModule),
+    typeof(AbpEntityFrameworkCorePostgreSqlModule),
     typeof(AbpSettingManagementEntityFrameworkCoreModule),
     typeof(AbpPermissionManagementEntityFrameworkCoreModule),
     typeof(AbpPermissionManagementApplicationModule),
@@ -94,15 +108,20 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         var hostingEnvironment = context.Services.GetHostingEnvironment();
+        var configuration = context.Services.GetConfiguration();
 
-        Configure<AbpDbContextOptions>(options =>
+        Configure<SetupOptions>(options =>
         {
-            options.PreConfigure(dbContextConfigurationContext =>
-            {
-                dbContextConfigurationContext.DbContextOptions.AddInterceptors(SqliteWalConnectionInterceptor.Instance);
-            });
-            options.UseSqlite();
+            options.ApplicationName = "BambuLab.Net";
         });
+
+        Configure<BambuLabPrinterSetupOptions>(options =>
+        {
+            options.UseDbContext<UnifiedDbContext>(dbOpts => new UnifiedDbContext(dbOpts));
+        });
+
+        context.Services.AddAbpDbContext<UnifiedDbContext>();
+        SetupDatabaseProviderHelper.ConfigureHostDatabase(context, configuration);
 
         if (hostingEnvironment.IsDevelopment())
         {
@@ -128,6 +147,24 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
                     Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.MiHome{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.MiHome.Application"));
                 options.FileSets.ReplaceEmbeddedByPhysical<MiHomeWebModule>(
                     Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.MiHome{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.MiHome.Web"));
+
+                var setupSharedDir = Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.Setup{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.Setup.Domain.Shared");
+                if (Directory.Exists(setupSharedDir))
+                {
+                    options.FileSets.ReplaceEmbeddedByPhysical<SetupDomainSharedModule>(setupSharedDir);
+                }
+
+                var setupWebDir = Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.Setup{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.Setup.Web");
+                if (Directory.Exists(setupWebDir))
+                {
+                    options.FileSets.ReplaceEmbeddedByPhysical<SetupWebModule>(setupWebDir);
+                }
+
+                var printerSetupDir = Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}..{Path.DirectorySeparatorChar}Gsx.BambuLabPrinter.Setup{Path.DirectorySeparatorChar}src{Path.DirectorySeparatorChar}Gsx.BambuLabPrinter.Setup");
+                if (Directory.Exists(printerSetupDir))
+                {
+                    options.FileSets.ReplaceEmbeddedByPhysical<BambuLabPrinterSetupModule>(printerSetupDir);
+                }
             });
         }
 
@@ -173,6 +210,7 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
         app.UseHttpsRedirection();
         app.MapAbpStaticAssets();
         app.UseRouting();
+        app.UseSetupEnforcement();
         app.UseAuthentication();
 
         if (MultiTenancyConsts.IsEnabled)
@@ -193,10 +231,18 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
         app.UseAbpSerilogEnrichers();
         app.UseConfiguredEndpoints();
 
-        using var scope = context.ServiceProvider.CreateScope();
-        await scope.ServiceProvider
-            .GetRequiredService<IDataSeeder>()
-            .SeedAsync();
+        await SetupHostInitializationHelper.SeedWhenInitializedOrEnterSafeModeAsync(
+            context,
+            async sp =>
+            {
+                var db = sp.GetRequiredService<UnifiedDbContext>();
+                var configuredProvider = context.GetConfiguration()[SetupDatabaseProviderHelper.ProviderConfigKey]
+                    ?? SqliteSetupDatabaseProvider.ProviderName;
+                var provider = SetupDatabaseProviderHelper.GetBuiltInProviders()
+                    .FirstOrDefault(p => string.Equals(p.Name, configuredProvider, StringComparison.OrdinalIgnoreCase))
+                    ?? new SqliteSetupDatabaseProvider();
+                await provider.InitializeSchemaAsync(db);
+            });
     }
 }
 
@@ -204,34 +250,4 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
 public class BambuLabPrinterUnifiedBrandingProvider : DefaultBrandingProvider
 {
     public override string AppName => "BambuLab.Net";
-}
-
-internal sealed class SqliteWalConnectionInterceptor : DbConnectionInterceptor
-{
-    public static SqliteWalConnectionInterceptor Instance { get; } = new();
-
-    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
-    {
-        if (connection is SqliteConnection sqliteConnection &&
-            !string.Equals(sqliteConnection.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
-        {
-            using var command = sqliteConnection.CreateCommand();
-            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;";
-            command.ExecuteNonQuery();
-        }
-    }
-
-    public override async Task ConnectionOpenedAsync(
-        DbConnection connection,
-        ConnectionEndEventData eventData,
-        CancellationToken cancellationToken = default)
-    {
-        if (connection is SqliteConnection sqliteConnection &&
-            !string.Equals(sqliteConnection.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
-        {
-            await using var command = sqliteConnection.CreateCommand();
-            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;";
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-    }
 }

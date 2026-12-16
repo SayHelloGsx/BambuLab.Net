@@ -1,0 +1,96 @@
+@page "/Setup"
+@using System.Globalization
+@using System.Text.Json
+@using Gsx.Setup.Localization
+@using Microsoft.AspNetCore.Antiforgery
+@using Microsoft.Extensions.Localization
+@model Gsx.Setup.Web.Pages.Setup.IndexModel
+@inject IStringLocalizer<SetupResource> L
+@inject IAntiforgery Antiforgery
+@{
+    Layout = null;
+    var currentCulture = CultureInfo.CurrentUICulture.Name;
+    var csrfToken = Antiforgery.GetAndStoreTokens(HttpContext).RequestToken ?? string.Empty;
+    var i18nPayload = JsonSerializer.Serialize(new
+    {
+        title = L["Wizard:Title"].Value,
+        subtitle = L["Wizard:Subtitle"].Value,
+        safeModeTemplate = L["Wizard:SafeModeBanner"].Value,
+        stepCompleted = L["Wizard:StepCompleted"].Value,
+        stepPending = L["Wizard:StepPending"].Value,
+        optional = L["Wizard:Optional"].Value,
+        secretConfiguredHint = L["Wizard:SecretConfiguredHint"].Value,
+        buttonTest = L["Wizard:ButtonTest"].Value,
+        buttonPrev = L["Wizard:ButtonPrev"].Value,
+        buttonSaveAndNext = L["Wizard:ButtonSaveAndNext"].Value,
+        buttonComplete = L["Wizard:ButtonComplete"].Value,
+        reloadingTitle = L["Wizard:ReloadingTitle"].Value,
+        reloadingMessage = L["Wizard:ReloadingMessage"].Value,
+        completedTitle = L["Wizard:CompletedTitle"].Value,
+        completedMessage = L["Wizard:CompletedMessage"].Value,
+        validationPassed = L["Validation:Passed"].Value
+    });
+}
+<!DOCTYPE html>
+<html lang="@currentCulture">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content="@csrfToken" />
+    <meta name="setup-culture" content="@currentCulture" />
+    <title>@L["Wizard:Title"]</title>
+    <link rel="stylesheet" href="/css/setup-wizard.css" />
+</head>
+<body class="gsx-setup-body">
+    <div class="gsx-setup-shell">
+        <header class="gsx-setup-header">
+            <div class="gsx-setup-brand">
+                <div class="gsx-setup-logo">S</div>
+                <div>
+                    <h1 id="gsx-app-title">@L["Wizard:Title"]</h1>
+                    <p>@L["Wizard:Subtitle"]</p>
+                </div>
+            </div>
+            <div class="gsx-setup-lang">
+                <a href="/Setup?culture=zh-Hans" class="@(currentCulture.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "active" : "")">简体中文</a>
+                <span>/</span>
+                <a href="/Setup?culture=en" class="@(currentCulture.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "active" : "")">English</a>
+            </div>
+        </header>
+
+        <div id="gsx-safe-mode-banner" class="gsx-alert gsx-alert-warning" hidden></div>
+        <div id="gsx-global-alert" class="gsx-alert" hidden></div>
+
+        <div class="gsx-setup-container">
+            <aside class="gsx-setup-sidebar">
+                <ol id="gsx-step-list" class="gsx-step-list"></ol>
+            </aside>
+
+            <main class="gsx-setup-main">
+                <div id="gsx-step-header" class="gsx-step-header"></div>
+                <form id="gsx-step-form" class="gsx-step-form" novalidate></form>
+                <div id="gsx-step-feedback" class="gsx-alert" hidden></div>
+
+                <footer class="gsx-step-actions">
+                    <button type="button" id="gsx-btn-prev" class="gsx-btn gsx-btn-secondary" hidden>@L["Wizard:ButtonPrev"]</button>
+                    <div class="gsx-actions-right">
+                        <button type="button" id="gsx-btn-test" class="gsx-btn gsx-btn-outline">@L["Wizard:ButtonTest"]</button>
+                        <button type="submit" id="gsx-btn-submit" form="gsx-step-form" class="gsx-btn gsx-btn-primary">@L["Wizard:ButtonSaveAndNext"]</button>
+                    </div>
+                </footer>
+            </main>
+        </div>
+    </div>
+
+    <div id="gsx-overlay" class="gsx-overlay" hidden>
+        <div class="gsx-overlay-card">
+            <div class="gsx-spinner"></div>
+            <h2 id="gsx-overlay-title">@L["Wizard:ReloadingTitle"]</h2>
+            <p id="gsx-overlay-message">@L["Wizard:ReloadingMessage"]</p>
+        </div>
+    </div>
+
+    <script id="gsx-setup-i18n" type="application/json">@Html.Raw(i18nPayload)</script>
+    <script src="/js/setup-wizard.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Gsx.Setup.Protocol' and '$(MSBuildProjectName)' != 'Gsx.Setup.Cli'">
+    <!-- Upgrade transitive Microsoft.Bcl.Cryptography >= 11.0.1 to resolve GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\common.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Gsx.Setup.Cli</RootNamespace>
+    <AssemblyName>gsx-setup</AssemblyName>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>gsx-setup</ToolCommandName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Gsx.Setup.Protocol\Gsx.Setup.Protocol.csproj" />
+  </ItemGroup>
+</Project>

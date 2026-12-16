@@ -37,6 +37,7 @@ using Volo.Abp.PermissionManagement.EntityFrameworkCore;
 using Volo.Abp.SettingManagement.EntityFrameworkCore;
 using Volo.Abp.Swashbuckle;
 using Volo.Abp.TenantManagement.EntityFrameworkCore;
+using Volo.Abp.Uow;
 using Volo.Abp.VirtualFileSystem;
 
 namespace Gsx.BambuLabPrinter;
@@ -66,6 +67,8 @@ public class BambuLabPrinterHttpApiHostModule : AbpModule
     {
         var hostingEnvironment = context.Services.GetHostingEnvironment();
         var configuration = context.Services.GetConfiguration();
+
+        context.Services.AddAlwaysDisableUnitOfWorkTransaction();
 
         Configure<AbpDbContextOptions>(options =>
         {

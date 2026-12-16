@@ -268,3 +268,6 @@ tempkey.jwk
 
 # examples
 /BambuLab.Sdk/examples/BambuLab.Sdk.MiHomeNotification/appsettings.secrets.json
+
+# Setup runtime state & local IPC tokens
+**/App_Data/

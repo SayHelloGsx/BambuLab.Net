@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
+using Gsx.Setup.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
@@ -12,7 +12,9 @@ public class Program
 {
     public async static Task<int> Main(string[] args)
     {
-        Log.Logger = new LoggerConfiguration()
+        var isHeadless = SetupHostRunner.IsHeadlessInvocation(args);
+
+        var loggerConfig = new LoggerConfiguration()
 #if DEBUG
             .MinimumLevel.Debug()
 #else
@@ -21,22 +23,30 @@ public class Program
             .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
             .Enrich.FromLogContext()
-            .WriteTo.Async(c => c.File("Logs/logs.txt"))
-            .WriteTo.Async(c => c.Console())
-            .CreateLogger();
+            .WriteTo.Async(c => c.File("Logs/logs.txt"));
+
+        if (!isHeadless)
+        {
+            loggerConfig = loggerConfig.WriteTo.Async(c => c.Console());
+        }
+
+        Log.Logger = loggerConfig.CreateLogger();
 
         try
         {
-            Log.Information("Starting web host.");
-            var builder = WebApplication.CreateBuilder(args);
-            builder.Host.AddAppSettingsSecretsJson()
-                .UseAutofac()
-                .UseSerilog();
-            await builder.AddApplicationAsync<BambuLabPrinterWebUnifiedModule>();
-            var app = builder.Build();
-            await app.InitializeApplicationAsync();
-            await app.RunAsync();
-            return 0;
+            if (!isHeadless)
+            {
+                Log.Information("Starting web host.");
+            }
+
+            return await SetupHostRunner.RunWebHostAsync<BambuLabPrinterWebUnifiedModule>(
+                args,
+                builder =>
+                {
+                    builder.Host.AddAppSettingsSecretsJson()
+                        .UseAutofac()
+                        .UseSerilog();
+                });
         }
         catch (Exception ex)
         {
