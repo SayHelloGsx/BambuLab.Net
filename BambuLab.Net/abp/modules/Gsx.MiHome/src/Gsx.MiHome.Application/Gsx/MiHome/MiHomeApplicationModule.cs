@@ -18,18 +18,6 @@ using Volo.Abp.Timing;
 
 namespace Gsx.MiHome;
 
-public abstract class MiHomeAppServiceBase : ApplicationService
-{
-    protected Volo.Abp.Threading.ICancellationTokenProvider CancellationTokenProvider =>
-        LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Threading.ICancellationTokenProvider>();
-
-    protected MiHomeAppServiceBase()
-    {
-        LocalizationResource = typeof(MiHomeResource);
-        ObjectMapperContext = typeof(MiHomeApplicationModule);
-    }
-}
-
 [DependsOn(
     typeof(MiHomeDomainModule),
     typeof(MiHomeApplicationContractsModule),
@@ -55,73 +43,4 @@ public class MiHomeApplicationModule : AbpModule
             }
         });
     }
-}
-
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public partial class MiHomeAccountToDtoMapper : MapperBase<MiHomeAccount, MiHomeAccountDto>
-{
-    private readonly IClock _clock;
-
-    public MiHomeAccountToDtoMapper(IClock clock)
-    {
-        _clock = clock;
-    }
-
-    public override MiHomeAccountDto Map(MiHomeAccount source)
-    {
-        var dto = MapCore(source);
-        if (dto.TokenExpiresAtUtc.HasValue)
-        {
-            dto.TokenExpiresAtUtc = DateTime.SpecifyKind(dto.TokenExpiresAtUtc.Value, DateTimeKind.Utc);
-        }
-
-        dto.HasValidSession = source.HasValidSession(_clock.Now.ToUniversalTime());
-        source.MapExtraPropertiesTo(dto, MappingPropertyDefinitionChecks.None);
-        return dto;
-    }
-
-    public override void Map(MiHomeAccount source, MiHomeAccountDto destination)
-    {
-        MapCore(source, destination);
-        if (destination.TokenExpiresAtUtc.HasValue)
-        {
-            destination.TokenExpiresAtUtc = DateTime.SpecifyKind(destination.TokenExpiresAtUtc.Value, DateTimeKind.Utc);
-        }
-
-        destination.HasValidSession = source.HasValidSession(_clock.Now.ToUniversalTime());
-        source.MapExtraPropertiesTo(destination, MappingPropertyDefinitionChecks.None);
-    }
-
-    [MapperIgnoreTarget(nameof(MiHomeAccountDto.HasValidSession))]
-    [MapperIgnoreTarget(nameof(MiHomeAccountDto.ExtraProperties))]
-    private partial MiHomeAccountDto MapCore(MiHomeAccount source);
-
-    [MapperIgnoreTarget(nameof(MiHomeAccountDto.HasValidSession))]
-    [MapperIgnoreTarget(nameof(MiHomeAccountDto.ExtraProperties))]
-    private partial void MapCore(MiHomeAccount source, MiHomeAccountDto destination);
-}
-
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public partial class MiHomeSpeakerToDtoMapper : MapperBase<MiHomeSpeaker, MiHomeSpeakerDto>
-{
-    public override MiHomeSpeakerDto Map(MiHomeSpeaker source)
-    {
-        var dto = MapCore(source);
-        source.MapExtraPropertiesTo(dto, MappingPropertyDefinitionChecks.None);
-        return dto;
-    }
-
-    public override void Map(MiHomeSpeaker source, MiHomeSpeakerDto destination)
-    {
-        MapCore(source, destination);
-        source.MapExtraPropertiesTo(destination, MappingPropertyDefinitionChecks.None);
-    }
-
-    [MapperIgnoreTarget(nameof(MiHomeSpeakerDto.AccountDisplayName))]
-    [MapperIgnoreTarget(nameof(MiHomeSpeakerDto.ExtraProperties))]
-    private partial MiHomeSpeakerDto MapCore(MiHomeSpeaker source);
-
-    [MapperIgnoreTarget(nameof(MiHomeSpeakerDto.AccountDisplayName))]
-    [MapperIgnoreTarget(nameof(MiHomeSpeakerDto.ExtraProperties))]
-    private partial void MapCore(MiHomeSpeaker source, MiHomeSpeakerDto destination);
 }

@@ -8,18 +8,6 @@ using Volo.Abp.Threading;
 
 namespace Gsx.Setup;
 
-public abstract class SetupAppServiceBase : ApplicationService
-{
-    protected ICancellationTokenProvider CancellationTokenProvider =>
-        LazyServiceProvider.LazyGetRequiredService<ICancellationTokenProvider>();
-
-    protected SetupAppServiceBase()
-    {
-        LocalizationResource = typeof(SetupResource);
-        ObjectMapperContext = typeof(SetupApplicationModule);
-    }
-}
-
 [DependsOn(
     typeof(SetupDomainModule),
     typeof(SetupApplicationContractsModule),

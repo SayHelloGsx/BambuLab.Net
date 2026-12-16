@@ -7,14 +7,6 @@ using Volo.Abp.Modularity;
 
 namespace Gsx.BambuLabPrinter;
 
-public abstract class BambuLabPrinterController : AbpControllerBase
-{
-    protected BambuLabPrinterController()
-    {
-        LocalizationResource = typeof(BambuLabPrinterResource);
-    }
-}
-
 [DependsOn(
     typeof(BambuLabPrinterApplicationContractsModule),
     typeof(AbpAspNetCoreMvcModule)

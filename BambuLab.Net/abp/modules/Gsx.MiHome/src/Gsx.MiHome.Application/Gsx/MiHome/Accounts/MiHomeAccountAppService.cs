@@ -15,19 +15,6 @@ using Volo.Abp.Caching;
 
 namespace Gsx.MiHome.Accounts;
 
-[CacheName("MiHomeQrLoginTicket")]
-public class MiHomeQrLoginCacheItem
-{
-    public Guid? TenantId { get; set; }
-    public Guid OwnerId { get; set; }
-    public string QrImageUrl { get; set; } = string.Empty;
-    public string LoginUrl { get; set; } = string.Empty;
-    public string LongPollUrl { get; set; } = string.Empty;
-    public string DeviceId { get; set; } = string.Empty;
-    public int TimeoutSeconds { get; set; }
-    public DateTime ExpiresAtUtc { get; set; }
-}
-
 [Authorize(MiHomePermissions.Accounts.Default)]
 [RemoteService(false)]
 public class MiHomeAccountAppService : MiHomeAppServiceBase, IMiHomeAccountAppService

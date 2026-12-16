@@ -10,25 +10,6 @@ using System.Xml.Linq;
 
 namespace BambuLab.Sdk.Packaging;
 
-public sealed record ThreeMfFilamentRequirement(
-    int Id,
-    string Type,
-    string ColorHex,
-    float UsedGrams,
-    float UsedMeters);
-
-public sealed record ThreeMfPlateInfo(
-    int PlateNumber,
-    string Name,
-    int EstimatedTimeSeconds,
-    float TotalWeightGrams,
-    bool HasGcode,
-    byte[]? ThumbnailPng,
-    IReadOnlyList<ThreeMfFilamentRequirement> Filaments);
-
-public sealed record ThreeMfPackageSummary(
-    IReadOnlyList<ThreeMfPlateInfo> Plates);
-
 /// <summary>
 /// Pure BCL (.NET ZipArchive + XDocument) reader for Bambu Studio / OrcaSlicer .3mf packages.
 /// Extracts plate thumbnails ('Metadata/plate_X.png') and slice metadata ('Metadata/slice_info.config').

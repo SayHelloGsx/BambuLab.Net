@@ -13,36 +13,6 @@ using Gsx.Setup.Protocol;
 
 namespace Gsx.Setup.Cli;
 
-public interface ISetupIpcSession : IAsyncDisposable
-{
-    bool IsOfflineHeadless { get; }
-
-    string EndpointDescription { get; }
-
-    Task<SetupIpcResponse> SendAsync(SetupIpcRequest request, CancellationToken cancellationToken = default);
-
-    Task WaitForReloadAsync(CancellationToken cancellationToken = default);
-}
-
-public sealed class SetupCliConnectionOptions
-{
-    public string? HostDirectory { get; set; }
-
-    public string? HostAssemblyPath { get; set; }
-
-    public string? ExplicitTransport { get; set; }
-
-    public string? ExplicitAddress { get; set; }
-
-    public string? ExplicitAuthToken { get; set; }
-
-    public string DataDirectoryName { get; set; } = "App_Data";
-
-    public string Culture { get; set; } = "zh-Hans";
-
-    public bool AllowOfflineFallback { get; set; } = true;
-}
-
 public sealed class SetupIpcClientSession : ISetupIpcSession
 {
     private readonly SetupCliConnectionOptions _options;

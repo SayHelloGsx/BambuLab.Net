@@ -5,13 +5,6 @@ using Volo.Abp.Domain.Entities;
 
 namespace Gsx.BambuLabPrinter.Devices;
 
-public sealed record DeviceNotificationRuleSpec(
-    PrinterNotificationTriggerState TriggerState,
-    string ProviderName,
-    bool IsEnabled,
-    string? CustomTemplate,
-    string? ParametersJson);
-
 public class DeviceNotificationRule : Entity<Guid>
 {
     public virtual Guid DeviceId { get; protected set; }

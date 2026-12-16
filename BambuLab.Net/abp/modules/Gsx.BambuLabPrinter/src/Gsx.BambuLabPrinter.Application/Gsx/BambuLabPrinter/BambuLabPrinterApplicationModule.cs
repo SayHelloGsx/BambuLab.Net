@@ -19,27 +19,6 @@ using Volo.Abp.Modularity;
 
 namespace Gsx.BambuLabPrinter;
 
-public class BambuLabPrinterOptions
-{
-    public bool EnableBackgroundWorker { get; set; } = true;
-    public int ReconcilePeriodMilliseconds { get; set; } = 30_000;
-    public int IdleSessionTimeoutMinutes { get; set; } = 5;
-    public bool EnableHttpLogging { get; set; } = true;
-    public int MaxHttpLogBodyLength { get; set; } = 16_384;
-}
-
-public abstract class BambuLabPrinterAppServiceBase : ApplicationService
-{
-    protected Volo.Abp.Threading.ICancellationTokenProvider CancellationTokenProvider =>
-        LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Threading.ICancellationTokenProvider>();
-
-    protected BambuLabPrinterAppServiceBase()
-    {
-        LocalizationResource = typeof(BambuLabPrinterResource);
-        ObjectMapperContext = typeof(BambuLabPrinterApplicationModule);
-    }
-}
-
 [DependsOn(
     typeof(BambuLabPrinterDomainModule),
     typeof(BambuLabPrinterApplicationContractsModule),
@@ -90,25 +69,5 @@ public class BambuLabPrinterApplicationModule : AbpModule
         {
             await sessionManager.DisconnectAllAsync();
         }
-    }
-}
-
-/// <summary>
-/// Automatically exposes any concrete class implementing <see cref="IBambuNotificationProvider"/>
-/// as <see cref="IBambuNotificationProvider"/> in DI, regardless of class naming suffix.
-/// </summary>
-public class BambuNotificationProviderConventionalRegistrar : ConventionalRegistrarBase
-{
-    public override void AddType(IServiceCollection services, Type type)
-    {
-        if (IsConventionalRegistrationDisabled(type) ||
-            type.IsAbstract ||
-            type.IsGenericTypeDefinition ||
-            !typeof(IBambuNotificationProvider).IsAssignableFrom(type))
-        {
-            return;
-        }
-
-        services.TryAddEnumerable(ServiceDescriptor.Transient(typeof(IBambuNotificationProvider), type));
     }
 }

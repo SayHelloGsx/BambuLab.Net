@@ -27,25 +27,6 @@ using Volo.Abp.Uow;
 
 namespace Gsx.BambuLabPrinter.Runtime;
 
-[Serializable]
-[CacheName("BambuLab:PrinterTelemetry")]
-public class PrinterTelemetryCacheItem
-{
-    public PrinterTelemetryDto Telemetry { get; set; } = new();
-}
-
-public interface IPrinterSessionManager
-{
-    Task<IPrinter> GetOrConnectAsync(Device device, CancellationToken cancellationToken = default);
-    IPrinter? TryGetActiveClient(Guid? tenantId, Guid deviceId);
-    BambuSessionState GetSessionState(Guid? tenantId, Guid deviceId);
-    Task<PrinterTelemetryDto> GetLatestTelemetryAsync(Device device, bool connectIfIdle = false, CancellationToken cancellationToken = default);
-    Task DisconnectDeviceAsync(Guid? tenantId, Guid deviceId, CancellationToken cancellationToken = default);
-    Task DisconnectAccountDevicesAsync(Guid? tenantId, Guid accountId, CancellationToken cancellationToken = default);
-    Task ReconcileSessionsAsync(CancellationToken cancellationToken = default);
-    Task DisconnectAllAsync(CancellationToken cancellationToken = default);
-}
-
 public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependency
 {
     private sealed class ManagedSession
@@ -690,22 +671,4 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         RemainPercent = tray.RemainPercent,
         IsEmpty = tray.IsEmpty
     };
-}
-
-public class PrinterSessionReconcileWorker : AsyncPeriodicBackgroundWorkerBase
-{
-    public PrinterSessionReconcileWorker(
-        AbpAsyncTimer timer,
-        IServiceScopeFactory serviceScopeFactory,
-        IOptions<BambuLabPrinterOptions> options)
-        : base(timer, serviceScopeFactory)
-    {
-        Timer.Period = Math.Max(5_000, options.Value.ReconcilePeriodMilliseconds);
-    }
-
-    protected override async Task DoWorkAsync(PeriodicBackgroundWorkerContext workerContext)
-    {
-        var sessionManager = workerContext.ServiceProvider.GetRequiredService<IPrinterSessionManager>();
-        await sessionManager.ReconcileSessionsAsync(workerContext.CancellationToken);
-    }
 }

@@ -14,14 +14,6 @@ using Xunit;
 
 namespace Gsx.Setup;
 
-[DependsOn(
-    typeof(SetupDomainTestModule),
-    typeof(SetupApplicationModule)
-)]
-public class SetupApplicationTestModule : AbpModule
-{
-}
-
 public class SetupWizardAppServiceTests : AbpIntegratedTest<SetupApplicationTestModule>, IDisposable
 {
     private string? _tempDir;

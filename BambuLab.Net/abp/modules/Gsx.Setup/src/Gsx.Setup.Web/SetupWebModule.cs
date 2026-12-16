@@ -37,11 +37,3 @@ public class SetupWebModule : AbpModule
         });
     }
 }
-
-public static class SetupApplicationBuilderExtensions
-{
-    public static IApplicationBuilder UseSetupEnforcement(this IApplicationBuilder app)
-    {
-        return app.UseMiddleware<SetupEnforcementMiddleware>();
-    }
-}

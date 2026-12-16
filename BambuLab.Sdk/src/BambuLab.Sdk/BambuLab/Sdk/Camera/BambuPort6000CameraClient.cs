@@ -13,12 +13,6 @@ using BambuLab.Sdk.Exceptions;
 
 namespace BambuLab.Sdk.Camera;
 
-public sealed record CameraStreamDescriptor(
-    CameraStreamType StreamType,
-    bool IsAvailable,
-    string? RtspsUrl = null,
-    int? Port = null);
-
 /// <summary>
 /// Pure BCL TCP+TLS client for Bambu Lab Port 6000 chamber camera streaming (P1P, P1S, A1, A1 Mini).
 /// Implements the 80-byte little-endian auth packet and 16-byte JPEG frame header protocol from ha-bambulab.

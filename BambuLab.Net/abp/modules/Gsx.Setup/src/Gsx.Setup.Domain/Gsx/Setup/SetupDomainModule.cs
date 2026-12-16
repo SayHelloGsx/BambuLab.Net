@@ -23,19 +23,3 @@ public class SetupDomainModule : AbpModule
         context.Services.AddConventionalRegistrar(new SetupStepContributorConventionalRegistrar());
     }
 }
-
-public class SetupStepContributorConventionalRegistrar : ConventionalRegistrarBase
-{
-    public override void AddType(IServiceCollection services, Type type)
-    {
-        if (IsConventionalRegistrationDisabled(type) ||
-            type.IsAbstract ||
-            type.IsGenericTypeDefinition ||
-            !typeof(ISetupStepContributor).IsAssignableFrom(type))
-        {
-            return;
-        }
-
-        services.TryAddEnumerable(ServiceDescriptor.Transient(typeof(ISetupStepContributor), type));
-    }
-}

@@ -205,33 +205,3 @@ public class BambuLabPrinterHttpApiHostModule : AbpModule
         app.UseConfiguredEndpoints();
     }
 }
-
-internal sealed class SqliteWalConnectionInterceptor : DbConnectionInterceptor
-{
-    public static SqliteWalConnectionInterceptor Instance { get; } = new();
-
-    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
-    {
-        if (connection is SqliteConnection sqliteConnection &&
-            !string.Equals(sqliteConnection.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
-        {
-            using var command = sqliteConnection.CreateCommand();
-            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;";
-            command.ExecuteNonQuery();
-        }
-    }
-
-    public override async Task ConnectionOpenedAsync(
-        DbConnection connection,
-        ConnectionEndEventData eventData,
-        CancellationToken cancellationToken = default)
-    {
-        if (connection is SqliteConnection sqliteConnection &&
-            !string.Equals(sqliteConnection.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
-        {
-            await using var command = sqliteConnection.CreateCommand();
-            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;";
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-    }
-}

@@ -250,9 +250,3 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
             });
     }
 }
-
-[Dependency(ReplaceServices = true)]
-public class BambuLabPrinterUnifiedBrandingProvider : DefaultBrandingProvider
-{
-    public override string AppName => "BambuLab.Net";
-}
