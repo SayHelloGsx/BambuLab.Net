@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Gsx.BambuLabPrinter\common.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <RootNamespace></RootNamespace>
+    <GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Volo.Abp.Emailing" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.1" />
+    <ProjectReference Include="..\Gsx.BambuLabPrinter\src\Gsx.BambuLabPrinter.Application\Gsx.BambuLabPrinter.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Gsx\BambuLabPrinter\Notifications\Email\Localization\*.json" />
+    <Content Remove="Gsx\BambuLabPrinter\Notifications\Email\Localization\*.json" />
+  </ItemGroup>
+</Project>

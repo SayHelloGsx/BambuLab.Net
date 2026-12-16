@@ -1,0 +1,14 @@
+{
+  "culture": "en",
+  "texts": {
+    "BambuLabPrinterEmail:0001": "Please specify at least one recipient email address.",
+    "BambuLabPrinterEmail:0002": "Invalid recipient email address: '{Email}'.",
+    "Notification:Provider:Email": "Email",
+    "Notification:Provider:EmailDesc": "Sends printer state notifications to specified email addresses via ABP Emailing / SMTP.",
+    "Notification:Param:EmailTo": "Recipient Email(s)",
+    "Notification:Param:EmailToPlaceholder": "user@example.com (comma-separated for multiple)",
+    "Notification:Param:EmailSubject": "Email Subject (optional)",
+    "Notification:Param:EmailSubjectPlaceholder": "Leave empty to use default subject",
+    "Notification:Email:TestPrefix": "[TEST] "
+  }
+}

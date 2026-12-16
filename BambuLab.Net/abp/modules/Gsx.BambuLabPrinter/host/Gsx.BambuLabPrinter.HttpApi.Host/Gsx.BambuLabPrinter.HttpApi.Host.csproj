@@ -42,6 +42,7 @@
     <ProjectReference Include="..\..\..\Gsx.MiHome\src\Gsx.MiHome.Application\Gsx.MiHome.Application.csproj" />
     <ProjectReference Include="..\..\..\Gsx.MiHome\src\Gsx.MiHome.HttpApi\Gsx.MiHome.HttpApi.csproj" />
     <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter.Notifications.MiHome\Gsx.BambuLabPrinter.Notifications.MiHome.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter.Notifications.Email\Gsx.BambuLabPrinter.Notifications.Email.csproj" />
     <ProjectReference Include="..\Gsx.BambuLabPrinter.Host.Shared\Gsx.BambuLabPrinter.Host.Shared.csproj" />
   </ItemGroup>
 

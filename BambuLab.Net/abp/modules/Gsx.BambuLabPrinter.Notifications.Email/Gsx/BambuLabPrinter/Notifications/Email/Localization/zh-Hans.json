@@ -1,0 +1,14 @@
+{
+  "culture": "zh-Hans",
+  "texts": {
+    "BambuLabPrinterEmail:0001": "请至少填写一个收件人邮箱地址。",
+    "BambuLabPrinterEmail:0002": "收件人邮箱地址格式无效：'{Email}'。",
+    "Notification:Provider:Email": "电子邮件 (Email)",
+    "Notification:Provider:EmailDesc": "通过 ABP 邮件服务（SMTP）向指定邮箱发送打印机状态通知。",
+    "Notification:Param:EmailTo": "收件人邮箱",
+    "Notification:Param:EmailToPlaceholder": "user@example.com（多个邮箱请用英文逗号分隔）",
+    "Notification:Param:EmailSubject": "邮件主题（可选）",
+    "Notification:Param:EmailSubjectPlaceholder": "留空则使用默认主题",
+    "Notification:Email:TestPrefix": "[测试] "
+  }
+}

@@ -13,18 +13,21 @@ using BambuLab.Sdk.Ftp;
 using BambuLab.Sdk.Http;
 using BambuLab.Sdk.Models;
 using Gsx.BambuLabPrinter.Notifications;
+using Gsx.BambuLabPrinter.Notifications.Email;
 using Gsx.BambuLabPrinter.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Volo.Abp.Emailing;
 using Volo.Abp.Modularity;
 
 namespace Gsx.BambuLabPrinter;
 
 [DependsOn(
     typeof(BambuLabPrinterApplicationModule),
+    typeof(BambuLabPrinterNotificationsEmailModule),
     typeof(BambuLabPrinterDomainTestModule)
 )]
 public class BambuLabPrinterApplicationTestModule : AbpModule
@@ -39,6 +42,8 @@ public class BambuLabPrinterApplicationTestModule : AbpModule
 
         context.Services.AddSingleton<CapturedBambuHttpLogSink>();
         context.Services.AddSingleton<CapturedPrinterNotificationSink>();
+        context.Services.AddSingleton<CapturingEmailSender>();
+        context.Services.Replace(ServiceDescriptor.Singleton<IEmailSender>(sp => sp.GetRequiredService<CapturingEmailSender>()));
         context.Services.AddTransient<IBambuNotificationProvider, CapturingConsoleNotificationProvider>();
         context.Services.AddTransient<IBambuNotificationProvider, FixedBuzzFakeNotificationProvider>();
         context.Services.Replace(ServiceDescriptor.Singleton<IBambuCloudClientFactory, FakeBambuCloudClientFactory>());

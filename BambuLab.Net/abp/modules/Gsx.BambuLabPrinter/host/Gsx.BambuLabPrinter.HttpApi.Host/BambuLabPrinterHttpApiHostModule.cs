@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Gsx.BambuLabPrinter.EntityFrameworkCore;
 using Gsx.BambuLabPrinter.MultiTenancy;
+using Gsx.BambuLabPrinter.Notifications.Email;
 using Gsx.BambuLabPrinter.Notifications.MiHome;
 using Gsx.MiHome;
 using Gsx.MiHome.EntityFrameworkCore;
@@ -50,6 +51,7 @@ namespace Gsx.BambuLabPrinter;
     typeof(MiHomeEntityFrameworkCoreModule),
     typeof(MiHomeHttpApiModule),
     typeof(BambuLabPrinterNotificationsMiHomeModule),
+    typeof(BambuLabPrinterNotificationsEmailModule),
     typeof(AbpAspNetCoreMvcUiMultiTenancyModule),
     typeof(AbpAutofacModule),
     typeof(AbpCachingStackExchangeRedisModule),

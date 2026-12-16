@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <ProjectReference Include="..\..\src\Gsx.BambuLabPrinter.Application\Gsx.BambuLabPrinter.Application.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter.Notifications.Email\Gsx.BambuLabPrinter.Notifications.Email.csproj" />
     <ProjectReference Include="..\Gsx.BambuLabPrinter.Domain.Tests\Gsx.BambuLabPrinter.Domain.Tests.csproj" />
   </ItemGroup>
 </Project>

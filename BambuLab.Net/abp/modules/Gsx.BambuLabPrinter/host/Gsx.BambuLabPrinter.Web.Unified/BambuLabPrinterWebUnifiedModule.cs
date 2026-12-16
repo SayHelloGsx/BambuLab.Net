@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Gsx.BambuLabPrinter.EntityFrameworkCore;
 using Gsx.BambuLabPrinter.MultiTenancy;
+using Gsx.BambuLabPrinter.Notifications.Email;
 using Gsx.BambuLabPrinter.Notifications.MiHome;
 using Gsx.BambuLabPrinter.Setup;
 using Gsx.BambuLabPrinter.Setup.Database;
@@ -21,7 +22,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.OpenApi;
 using Volo.Abp;
@@ -33,7 +33,6 @@ using Volo.Abp.AspNetCore.Serilog;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using Volo.Abp.Autofac;
 using Volo.Abp.Data;
-using Volo.Abp.Emailing;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore.PostgreSql;
 using Volo.Abp.EntityFrameworkCore.Sqlite;
@@ -43,6 +42,7 @@ using Volo.Abp.Identity;
 using Volo.Abp.Identity.EntityFrameworkCore;
 using Volo.Abp.Identity.Web;
 using Volo.Abp.Localization;
+using Volo.Abp.MailKit;
 using Volo.Abp.Modularity;
 using Volo.Abp.MultiTenancy;
 using Volo.Abp.PermissionManagement;
@@ -72,6 +72,7 @@ namespace Gsx.BambuLabPrinter;
     typeof(MiHomeHttpApiModule),
     typeof(MiHomeEntityFrameworkCoreModule),
     typeof(BambuLabPrinterNotificationsMiHomeModule),
+    typeof(BambuLabPrinterNotificationsEmailModule),
     typeof(SetupApplicationModule),
     typeof(SetupHttpApiModule),
     typeof(SetupWebModule),
@@ -106,6 +107,7 @@ namespace Gsx.BambuLabPrinter;
     typeof(AbpTenantManagementEntityFrameworkCoreModule),
     typeof(AbpAspNetCoreMvcUiLeptonXLiteThemeModule),
     typeof(AbpAspNetCoreSerilogModule),
+    typeof(AbpMailKitModule),
     typeof(AbpSwashbuckleModule)
 )]
 public class BambuLabPrinterWebUnifiedModule : AbpModule
@@ -191,10 +193,6 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
         {
             options.IsEnabled = MultiTenancyConsts.IsEnabled;
         });
-
-#if DEBUG
-        context.Services.Replace(ServiceDescriptor.Singleton<IEmailSender, NullEmailSender>());
-#endif
     }
 
     public override async Task OnApplicationInitializationAsync(ApplicationInitializationContext context)

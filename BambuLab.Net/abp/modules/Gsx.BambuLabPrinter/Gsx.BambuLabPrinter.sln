@@ -101,6 +101,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.Setup.Application.Tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.BambuLabPrinter.Setup.Tests", "..\Gsx.BambuLabPrinter.Setup\test\Gsx.BambuLabPrinter.Setup.Tests\Gsx.BambuLabPrinter.Setup.Tests.csproj", "{82FFC3A1-2D8C-4F37-9B0F-4BF68B16539B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.BambuLabPrinter.Notifications.Email", "..\Gsx.BambuLabPrinter.Notifications.Email\Gsx.BambuLabPrinter.Notifications.Email.csproj", "{4BF988B8-2491-4366-9097-77A440818647}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -615,6 +617,18 @@ Global
 		{82FFC3A1-2D8C-4F37-9B0F-4BF68B16539B}.Release|x64.Build.0 = Release|Any CPU
 		{82FFC3A1-2D8C-4F37-9B0F-4BF68B16539B}.Release|x86.ActiveCfg = Release|Any CPU
 		{82FFC3A1-2D8C-4F37-9B0F-4BF68B16539B}.Release|x86.Build.0 = Release|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Debug|x64.Build.0 = Debug|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Debug|x86.Build.0 = Debug|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Release|x64.ActiveCfg = Release|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Release|x64.Build.0 = Release|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Release|x86.ActiveCfg = Release|Any CPU
+		{4BF988B8-2491-4366-9097-77A440818647}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -662,6 +676,7 @@ Global
 		{00378818-C071-48E0-BF46-2001A7B33BCA} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
 		{9B495F5D-3DE1-45FC-B53C-11B1E3C0A3BC} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
 		{82FFC3A1-2D8C-4F37-9B0F-4BF68B16539B} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
+		{4BF988B8-2491-4366-9097-77A440818647} = {E1010000-1111-4111-8111-000000000020}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {C66ECF5B-4230-6E57-890D-EA0AADA07F87}
