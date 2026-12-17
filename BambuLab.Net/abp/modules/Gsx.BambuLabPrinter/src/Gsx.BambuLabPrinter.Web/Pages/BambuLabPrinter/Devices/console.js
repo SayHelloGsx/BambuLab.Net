@@ -1,8 +1,6 @@
 (function () {
-    const root = document.getElementById('BambuPrinterConsoleApp');
-    if (!root) return;
-
-    const l = abp.localization.getResource('BambuLabPrinter');
+    function init(root) {
+        const l = abp.localization.getResource('BambuLabPrinter');
 
     const deviceId = root.dataset.deviceId;
     const canControl = root.dataset.canControl === 'true';
@@ -461,4 +459,10 @@
 
     pollTelemetry(true);
     setInterval(() => pollTelemetry(false), 4000);
+    }
+
+    const root = document.getElementById('BambuPrinterConsoleApp');
+    if (root) {
+        init(root);
+    }
 })();

@@ -50,6 +50,7 @@
     "Common:Set": "设定",
     "Common:Loading": "读取中...",
     "Common:LoadFailedRetry": "加载失败，请刷新重试。",
+    "Common:EmptyList": "当前列表为空",
 
     "Account:Title": "拓竹云账号",
     "Account:Subtitle": "绑定中国区或国际区拓竹账号以同步云端打印机与 MQTT 凭据，支持账号密码、手机短信/邮箱验证码免密及 AccessToken 直接导入。",

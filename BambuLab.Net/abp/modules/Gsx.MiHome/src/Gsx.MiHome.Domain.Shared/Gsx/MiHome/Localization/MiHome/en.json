@@ -39,6 +39,9 @@
     "Common:Disabled": "Disabled",
     "Common:Online": "Online",
     "Common:Offline": "Offline",
+    "Common:Loading": "Loading...",
+    "Common:LoadFailedRetry": "Failed to load data. Please refresh and try again.",
+    "Common:EmptyList": "The list is currently empty",
 
     "Accounts:PageTitle": "Mi Home Accounts",
     "Accounts:PageSubtitle": "Bind your Xiaomi account via Mi Home App QR scan (or manual token fallback). Credentials are encrypted at rest for XiaoAi speaker voice notifications.",

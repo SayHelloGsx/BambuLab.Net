@@ -57,7 +57,7 @@
                 </thead>
                 <tbody id="AccountsTableBody">
                     <tr>
-                        <td colspan="8" class="text-muted py-4">@L["Account:LoadingList"]</td>
+                        <td colspan="@(Model.CanManageAll ? 8 : 7)" class="text-muted py-4">@L["Account:LoadingList"]</td>
                     </tr>
                 </tbody>
             </table>

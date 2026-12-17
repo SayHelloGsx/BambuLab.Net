@@ -39,6 +39,9 @@
     "Common:Disabled": "已停用",
     "Common:Online": "在线",
     "Common:Offline": "离线",
+    "Common:Loading": "正在加载...",
+    "Common:LoadFailedRetry": "加载失败，请刷新重试。",
+    "Common:EmptyList": "当前列表为空",
 
     "Accounts:PageTitle": "米家账号管理",
     "Accounts:PageSubtitle": "通过米家 App 扫码（或手动填入 Token）绑定小米账号，凭据采用加密持久化存储，用于同步和控制小爱同学语音播报。",

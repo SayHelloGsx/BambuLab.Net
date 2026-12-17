@@ -1,8 +1,6 @@
 (function () {
-    const appEl = document.getElementById('MiHomeSpeakersApp');
-    if (!appEl) return;
-
-    const l = abp.localization.getResource('MiHome');
+    function init(appEl) {
+        const l = abp.localization.getResource('MiHome');
     const initialAccountId = appEl.dataset.initialAccountId || '';
     const canUpdate = appEl.dataset.canUpdate === 'true';
     const canDelete = appEl.dataset.canDelete === 'true';
@@ -46,58 +44,62 @@
     }
 
     async function loadSpeakers() {
+        const tbody = document.getElementById('MiSpeakersTableBody');
         const searchInput = document.getElementById('MiSpeakerSearchInput');
         const filter = searchInput ? searchInput.value.trim() : '';
         const query = filter ? `&filter=${encodeURIComponent(filter)}` : '';
 
-        const res = await abp.ajax({
-            url: `/api/mihome/speakers?maxResultCount=200${query}`,
-            type: 'GET'
-        });
+        try {
+            const res = await abp.ajax({
+                url: `/api/mihome/speakers?maxResultCount=200${query}`,
+                type: 'GET'
+            });
 
-        speakersCache = res.items || [];
-        const tbody = document.getElementById('MiSpeakersTableBody');
+            speakersCache = res.items || [];
 
-        if (speakersCache.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="7"><div class="mihome-empty-state"><strong>${escapeHtml(l('Speakers:EmptyTitle'))}</strong><p class="text-muted mb-0 mt-1">${escapeHtml(l('Speakers:EmptyHint'))}</p></div></td></tr>`;
-            return;
+            if (speakersCache.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7"><div class="mihome-empty-state"><strong>${escapeHtml(l('Speakers:EmptyTitle'))}</strong><p class="text-muted mb-0 mt-1">${escapeHtml(l('Speakers:EmptyHint'))}</p></div></td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = speakersCache.map(sp => {
+                const onlinePill = sp.isOnline
+                    ? `<span class="mihome-pill mihome-pill-online"><span class="mihome-dot"></span>${escapeHtml(l('Common:Online'))}</span>`
+                    : `<span class="mihome-pill"><span class="mihome-dot"></span>${escapeHtml(l('Common:Offline'))}</span>`;
+
+                const enabledCell = canUpdate
+                    ? `<div class="form-check form-switch mb-0">
+                           <input class="form-check-input toggle-speaker-enabled" type="checkbox" data-id="${escapeHtml(sp.id)}" ${sp.isEnabled ? 'checked' : ''} />
+                       </div>`
+                    : (sp.isEnabled ? escapeHtml(l('Common:Enabled')) : escapeHtml(l('Common:Disabled')));
+
+                const actions = [];
+                if (canSpeak) {
+                    actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary me-1 btn-test-speak" data-id="${escapeHtml(sp.id)}">${escapeHtml(l('Speakers:BtnTestSpeak'))}</button>`);
+                }
+                if (canUpdate) {
+                    actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary me-1 btn-edit-speaker" data-id="${escapeHtml(sp.id)}">${escapeHtml(l('Speakers:BtnEdit'))}</button>`);
+                }
+                if (canDelete) {
+                    actions.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-delete-speaker" data-id="${escapeHtml(sp.id)}">${escapeHtml(l('Common:Delete'))}</button>`);
+                }
+
+                return `<tr>
+                    <td>
+                        <div class="fw-semibold">${escapeHtml(sp.name)}</div>
+                        ${sp.accountDisplayName ? `<div class="small text-muted">${escapeHtml(sp.accountDisplayName)}</div>` : ''}
+                    </td>
+                    <td class="mihome-mono small">${escapeHtml(sp.model)}</td>
+                    <td class="mihome-mono small">${escapeHtml(sp.did)}</td>
+                    <td><span class="mihome-pill mihome-mono">SIID ${sp.ttsSiid} / AIID ${sp.ttsAiid}</span></td>
+                    <td>${onlinePill}</td>
+                    <td>${enabledCell}</td>
+                    <td class="text-end">${actions.join('')}</td>
+                </tr>`;
+            }).join('');
+        } catch {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-danger">${escapeHtml(l('Common:LoadFailedRetry'))}</td></tr>`;
         }
-
-        tbody.innerHTML = speakersCache.map(sp => {
-            const onlinePill = sp.isOnline
-                ? `<span class="mihome-pill mihome-pill-online"><span class="mihome-dot"></span>${escapeHtml(l('Common:Online'))}</span>`
-                : `<span class="mihome-pill"><span class="mihome-dot"></span>${escapeHtml(l('Common:Offline'))}</span>`;
-
-            const enabledCell = canUpdate
-                ? `<div class="form-check form-switch mb-0">
-                       <input class="form-check-input toggle-speaker-enabled" type="checkbox" data-id="${escapeHtml(sp.id)}" ${sp.isEnabled ? 'checked' : ''} />
-                   </div>`
-                : (sp.isEnabled ? escapeHtml(l('Common:Enabled')) : escapeHtml(l('Common:Disabled')));
-
-            const actions = [];
-            if (canSpeak) {
-                actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary me-1 btn-test-speak" data-id="${escapeHtml(sp.id)}">${escapeHtml(l('Speakers:BtnTestSpeak'))}</button>`);
-            }
-            if (canUpdate) {
-                actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary me-1 btn-edit-speaker" data-id="${escapeHtml(sp.id)}">${escapeHtml(l('Speakers:BtnEdit'))}</button>`);
-            }
-            if (canDelete) {
-                actions.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-delete-speaker" data-id="${escapeHtml(sp.id)}">${escapeHtml(l('Common:Delete'))}</button>`);
-            }
-
-            return `<tr>
-                <td>
-                    <div class="fw-semibold">${escapeHtml(sp.name)}</div>
-                    ${sp.accountDisplayName ? `<div class="small text-muted">${escapeHtml(sp.accountDisplayName)}</div>` : ''}
-                </td>
-                <td class="mihome-mono small">${escapeHtml(sp.model)}</td>
-                <td class="mihome-mono small">${escapeHtml(sp.did)}</td>
-                <td><span class="mihome-pill mihome-mono">SIID ${sp.ttsSiid} / AIID ${sp.ttsAiid}</span></td>
-                <td>${onlinePill}</td>
-                <td>${enabledCell}</td>
-                <td class="text-end">${actions.join('')}</td>
-            </tr>`;
-        }).join('');
     }
 
     const syncBtn = document.getElementById('BtnSyncSpeakersFromCloud');
@@ -263,4 +265,10 @@
 
     loadAccountSelect();
     loadSpeakers();
+    }
+
+    const appEl = document.getElementById('MiHomeSpeakersApp');
+    if (appEl) {
+        init(appEl);
+    }
 })();

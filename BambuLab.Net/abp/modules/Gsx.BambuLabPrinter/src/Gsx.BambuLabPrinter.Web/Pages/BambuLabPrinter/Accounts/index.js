@@ -1,12 +1,11 @@
 (function () {
-    const root = document.getElementById('BambuAccountsApp');
-    if (!root) return;
+    function init(root) {
+        const l = abp.localization.getResource('BambuLabPrinter');
 
-    const l = abp.localization.getResource('BambuLabPrinter');
-
-    const canUpdate = root.dataset.canUpdate === 'true';
-    const canDelete = root.dataset.canDelete === 'true';
-    const canManageAll = root.dataset.canManageAll === 'true';
+        const canUpdate = root.dataset.canUpdate === 'true';
+        const canDelete = root.dataset.canDelete === 'true';
+        const canManageAll = root.dataset.canManageAll === 'true';
+        const colCount = canManageAll ? 8 : 7;
 
     const modalEl = document.getElementById('BindAccountModal');
     const bindModal = modalEl ? new bootstrap.Modal(modalEl) : null;
@@ -58,7 +57,7 @@
             });
 
             if (!res.items || res.items.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8"><div class="bbl-empty-state"><strong>${escapeHtml(l('Account:EmptyTitle'))}</strong><p class="text-muted mb-0 mt-1">${escapeHtml(l('Account:EmptyDesc'))}</p></div></td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="${colCount}"><div class="bbl-empty-state"><strong>${escapeHtml(l('Account:EmptyTitle'))}</strong><p class="text-muted mb-0 mt-1">${escapeHtml(l('Account:EmptyDesc'))}</p></div></td></tr>`;
                 return;
             }
 
@@ -90,7 +89,7 @@
                 </tr>`;
             }).join('');
         } catch (err) {
-            tbody.innerHTML = `<tr><td colspan="8" class="text-danger">${escapeHtml(l('Common:LoadFailedRetry'))}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${colCount}" class="text-danger">${escapeHtml(l('Common:LoadFailedRetry'))}</td></tr>`;
         }
     }
 
@@ -234,4 +233,10 @@
     });
 
     loadAccounts();
+    }
+
+    const root = document.getElementById('BambuAccountsApp');
+    if (root) {
+        init(root);
+    }
 })();

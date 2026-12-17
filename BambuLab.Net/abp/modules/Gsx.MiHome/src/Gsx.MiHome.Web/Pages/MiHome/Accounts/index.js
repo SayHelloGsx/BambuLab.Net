@@ -1,8 +1,6 @@
 (function () {
-    const appEl = document.getElementById('MiHomeAccountsApp');
-    if (!appEl) return;
-
-    const l = abp.localization.getResource('MiHome');
+    function init(appEl) {
+        const l = abp.localization.getResource('MiHome');
     const canUpdate = appEl.dataset.canUpdate === 'true';
     const canDelete = appEl.dataset.canDelete === 'true';
     const canSync = appEl.dataset.canSync === 'true';
@@ -29,52 +27,56 @@
     }
 
     async function loadAccounts() {
+        const tbody = document.getElementById('MiAccountsTableBody');
         const searchInput = document.getElementById('MiAccountSearchInput');
         const filter = searchInput ? searchInput.value.trim() : '';
         const query = filter ? `&filter=${encodeURIComponent(filter)}` : '';
 
-        const res = await abp.ajax({
-            url: `/api/mihome/accounts?maxResultCount=100${query}`,
-            type: 'GET'
-        });
+        try {
+            const res = await abp.ajax({
+                url: `/api/mihome/accounts?maxResultCount=100${query}`,
+                type: 'GET'
+            });
 
-        accountsCache = res.items || [];
-        const tbody = document.getElementById('MiAccountsTableBody');
+            accountsCache = res.items || [];
 
-        if (accountsCache.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6"><div class="mihome-empty-state"><strong>${escapeHtml(l('Accounts:EmptyTitle'))}</strong><p class="text-muted mb-0 mt-1">${escapeHtml(l('Accounts:EmptyHint'))}</p></div></td></tr>`;
-            return;
+            if (accountsCache.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6"><div class="mihome-empty-state"><strong>${escapeHtml(l('Accounts:EmptyTitle'))}</strong><p class="text-muted mb-0 mt-1">${escapeHtml(l('Accounts:EmptyHint'))}</p></div></td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = accountsCache.map(acc => {
+                const methodText = acc.loginMethod === 2 ? l('Accounts:MethodManualToken') : l('Accounts:MethodQrCode');
+                const statusPill = acc.hasValidSession
+                    ? `<span class="mihome-pill mihome-pill-online"><span class="mihome-dot"></span>${escapeHtml(l('Accounts:SessionValid'))}</span>`
+                    : `<span class="mihome-pill mihome-pill-warn"><span class="mihome-dot"></span>${escapeHtml(l('Accounts:SessionExpired'))}</span>`;
+                const expText = acc.tokenExpiresAtUtc
+                    ? new Date(acc.tokenExpiresAtUtc).toLocaleString()
+                    : '-';
+
+                const actions = [];
+                if (canSync) {
+                    actions.push(`<a class="btn btn-sm btn-outline-secondary me-1" href="/MiHome/Speakers?accountId=${encodeURIComponent(acc.id)}">${escapeHtml(l('Accounts:BtnSyncSpeakers'))}</a>`);
+                }
+                if (canUpdate) {
+                    actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary me-1 btn-relogin-mi" data-id="${escapeHtml(acc.id)}">${escapeHtml(l('Accounts:BtnRelogin'))}</button>`);
+                }
+                if (canDelete) {
+                    actions.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-delete-mi" data-id="${escapeHtml(acc.id)}">${escapeHtml(l('Common:Delete'))}</button>`);
+                }
+
+                return `<tr>
+                    <td class="fw-semibold">${escapeHtml(acc.displayName)}</td>
+                    <td class="mihome-mono">${escapeHtml(acc.xiaomiUserId)}</td>
+                    <td>${escapeHtml(methodText)}</td>
+                    <td>${statusPill}</td>
+                    <td class="mihome-mono small text-muted">${escapeHtml(expText)}</td>
+                    <td class="text-end">${actions.join('')}</td>
+                </tr>`;
+            }).join('');
+        } catch {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-danger">${escapeHtml(l('Common:LoadFailedRetry'))}</td></tr>`;
         }
-
-        tbody.innerHTML = accountsCache.map(acc => {
-            const methodText = acc.loginMethod === 2 ? l('Accounts:MethodManualToken') : l('Accounts:MethodQrCode');
-            const statusPill = acc.hasValidSession
-                ? `<span class="mihome-pill mihome-pill-online"><span class="mihome-dot"></span>${escapeHtml(l('Accounts:SessionValid'))}</span>`
-                : `<span class="mihome-pill mihome-pill-warn"><span class="mihome-dot"></span>${escapeHtml(l('Accounts:SessionExpired'))}</span>`;
-            const expText = acc.tokenExpiresAtUtc
-                ? new Date(acc.tokenExpiresAtUtc).toLocaleString()
-                : '-';
-
-            const actions = [];
-            if (canSync) {
-                actions.push(`<a class="btn btn-sm btn-outline-secondary me-1" href="/MiHome/Speakers?accountId=${encodeURIComponent(acc.id)}">${escapeHtml(l('Accounts:BtnSyncSpeakers'))}</a>`);
-            }
-            if (canUpdate) {
-                actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary me-1 btn-relogin-mi" data-id="${escapeHtml(acc.id)}">${escapeHtml(l('Accounts:BtnRelogin'))}</button>`);
-            }
-            if (canDelete) {
-                actions.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-delete-mi" data-id="${escapeHtml(acc.id)}">${escapeHtml(l('Common:Delete'))}</button>`);
-            }
-
-            return `<tr>
-                <td class="fw-semibold">${escapeHtml(acc.displayName)}</td>
-                <td class="mihome-mono">${escapeHtml(acc.xiaomiUserId)}</td>
-                <td>${escapeHtml(methodText)}</td>
-                <td>${statusPill}</td>
-                <td class="mihome-mono small text-muted">${escapeHtml(expText)}</td>
-                <td class="text-end">${actions.join('')}</td>
-            </tr>`;
-        }).join('');
     }
 
     async function startQrFlow() {
@@ -278,4 +280,10 @@
     });
 
     loadAccounts();
+    }
+
+    const appEl = document.getElementById('MiHomeAccountsApp');
+    if (appEl) {
+        init(appEl);
+    }
 })();

@@ -1,0 +1,21 @@
+/* Fix LeptonXLite 6.0 mobile footbar offset:
+   LeptonXLite places .lpx-mobile-navbar (72px) at the top, not at the bottom,
+   so .lpx-footbar-container must stick to bottom: 0 instead of bottom: 72px. */
+@media only screen and (max-width: 767px) {
+  .lpx-footbar-container {
+    bottom: 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  #lpx-wrapper,
+  .lpx-content-container {
+    min-height: calc(100vh - 72px);
+    min-height: calc(100dvh - 72px);
+  }
+
+  .lpx-content {
+    min-height: calc(100vh - 104px);
+    min-height: calc(100dvh - 104px);
+    padding-bottom: calc(4em + env(safe-area-inset-bottom, 0px));
+  }
+}

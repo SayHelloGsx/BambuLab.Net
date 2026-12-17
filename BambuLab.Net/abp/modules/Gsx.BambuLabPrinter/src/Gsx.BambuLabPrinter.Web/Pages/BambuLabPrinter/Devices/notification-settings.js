@@ -1,8 +1,6 @@
 (function () {
-    const modalEl = document.getElementById('DeviceNotificationsModal');
-    if (!modalEl) return;
-
-    const l = abp.localization.getResource('BambuLabPrinter');
+    function init(modalEl) {
+        const l = abp.localization.getResource('BambuLabPrinter');
     const bsModal = new bootstrap.Modal(modalEl);
 
     let currentSettings = null;
@@ -425,4 +423,10 @@
     window.bambuNotificationModal = {
         open: openModal
     };
+    }
+
+    const modalEl = document.getElementById('DeviceNotificationsModal');
+    if (modalEl) {
+        init(modalEl);
+    }
 })();

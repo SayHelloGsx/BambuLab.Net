@@ -50,6 +50,7 @@
     "Common:Set": "Set",
     "Common:Loading": "Loading...",
     "Common:LoadFailedRetry": "Failed to load data. Please refresh and try again.",
+    "Common:EmptyList": "The list is currently empty",
 
     "Account:Title": "Bambu Cloud Accounts",
     "Account:Subtitle": "Bind China or Global Bambu Lab accounts to sync cloud printers and MQTT credentials via password, passwordless SMS/email code, or direct AccessToken import.",

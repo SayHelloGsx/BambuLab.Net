@@ -1,8 +1,6 @@
 (function () {
-    const root = document.getElementById('BambuDevicesApp');
-    if (!root) return;
-
-    const l = abp.localization.getResource('BambuLabPrinter');
+    function init(root) {
+        const l = abp.localization.getResource('BambuLabPrinter');
 
     const canUpdate = root.dataset.canUpdate === 'true';
     const canDelete = root.dataset.canDelete === 'true';
@@ -389,4 +387,10 @@
     window.addEventListener('pagehide', stopAutoRefresh);
 
     loadDevices();
+    }
+
+    const root = document.getElementById('BambuDevicesApp');
+    if (root) {
+        init(root);
+    }
 })();
