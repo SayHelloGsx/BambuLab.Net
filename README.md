@@ -1,30 +1,233 @@
 # BambuLab.Net
 
-基于 .NET 构建的拓竹（Bambu Lab）3D 打印机 SDK 与 ABP Framework 10.6 标准业务模块。部分协议与状态模型参考并对齐最新 [greghesp/ha-bambulab](https://github.com/greghesp/ha-bambulab)（`pybambu`）。
+**BambuLab.Net** is a `.NET` ecosystem for **Bambu Lab 3D printers**, combining lightweight multi-target communication SDKs (`BambuLab.Sdk` and `MiHome.Sdk`) with a full-featured, modular **`.NET 11` + `ABP Framework 11.0.1`** web management platform (`Gsx.BambuLabPrinter`). Selected printer protocol behaviors and telemetry state models are aligned with [greghesp/ha-bambulab](https://github.com/greghesp/ha-bambulab) (`pybambu`).
 
-## 仓库结构
+---
+
+## Repository Structure & Core Capabilities
+
+```text
+BambuLab.Net/
+├── BambuLab.Sdk/                         # Standalone Bambu Lab printer SDK (net8.0;net10.0;net11.0)
+├── MiHome.Sdk/                           # Standalone Xiaomi MiHome / MIoT Cloud SDK (net8.0;net10.0;net11.0)
+├── BambuLab.Net/abp/modules/
+│   ├── Gsx.BambuLabPrinter/              # Core ABP printer fleet module + Web.Unified & HttpApi.Host
+│   ├── Gsx.MiHome/                       # ABP Xiaomi MiHome account & smart speaker module
+│   ├── Gsx.BambuLabPrinter.Notifications.Email/   # SMTP / MailKit print & fault notifications
+│   ├── Gsx.BambuLabPrinter.Notifications.MiHome/  # Xiaomi XiaoAi speaker TTS voice notifications
+│   ├── Gsx.Setup/                        # Reusable ABP first-run setup framework + gsx-setup CLI
+│   └── Gsx.BambuLabPrinter.Setup/        # Printer platform setup contributors (SQLite / PostgreSQL / Admin)
+├── Dockerfile                            # Multi-arch (linux/amd64, linux/arm64) image with Web.Unified + gsx-setup
+└── .github/workflows/release.yml         # Tag-driven multi-OS & GHCR Docker release pipeline
+```
 
 ### 1. `BambuLab.Sdk` (`BambuLab.Sdk/BambuLab.Sdk.sln`)
-极简依赖的纯 .NET 打印机通信 SDK，支持多目标框架 `net8.0;net10.0`，仅依赖 `MQTTnet` (5.x) 与 `FluentFTP`，可被任意控制台、桌面、移动或服务端 .NET 项目直接引用：
-- **云端认证与查询 (`BambuLab.Sdk.Http`)**：支持中国区与国际区、账号密码登录（自动处理邮箱验证码与 TOTP 两步验证挑战）、邮箱验证码免密登录、直接导入 `AccessToken`（兼容微信/Google/Apple 第三方登录账号）、`u_{uid}` 解析、绑定设备列表与打印任务查询。
-- **三种连接模式 (`BambuPrinterClient`)**：`Lan`（纯局域网开发者模式）、`Cloud`（纯云端 MQTT）、`Hybrid`（云端 MQTT + 局域网 FTPS/相机）。
-- **MQTT 增量状态引擎 (`BambuLab.Sdk.Mqtt`)**：TLS 8883 通信、断线指数退避重连、防 `pushall` 风暴节流保护、增量 `JsonElement` 合并生成不可变快照 `PrinterStateSnapshot`（涵盖温度、四路风扇、70+ 打印阶段、AMS / 外挂料盘、HMS 健康故障码及固件控制授权状态）。
-- **异步 FTPS 与 `.3mf` 解析 (`BambuLab.Sdk.Ftp` / `Packaging`)**：Port 990 隐式 FTPS 目录浏览/上传/下载/删除，以及零额外依赖的 `.3mf` 盘缩略图与切片元数据提取。
-- **双模腔体相机 (`BambuLab.Sdk.Camera`)**：内置 P1/A1 系列 6000 端口 TLS 二进制认证与实时 JPEG 帧流抓取（`CaptureSnapshotAsync` / `ReadFramesAsync`），以及 X1/H2D 系列 322 端口 RTSPS 流描述。
+Minimal-dependency pure `.NET` printer communication SDK targeting `net8.0;net10.0;net11.0` (depends only on `MQTTnet` 5.x and `FluentFTP`), ready to embed in console, desktop, mobile, or server applications:
+- **Cloud Authentication & Queries (`BambuLab.Sdk.Http`)**: Supports both China Mainland and Global regions, email/password login (automatically handling email verification code and TOTP 2FA challenges), passwordless email-code login, direct `AccessToken` import (compatible with WeChat/Google/Apple OAuth accounts), `u_{uid}` resolution, bound device discovery, and print task queries.
+- **Three Connection Modes (`BambuPrinterClient`)**:
+  - `Lan`: Pure local-network mode using Printer IP + Access Code + Serial Number (LAN Only / Developer Mode).
+  - `Cloud`: Pure Bambu Cloud MQTT broker connection.
+  - `Hybrid`: Cloud MQTT telemetry/control paired with direct LAN FTPS and LAN chamber camera streaming.
+- **Incremental MQTT State Engine (`BambuLab.Sdk.Mqtt`)**: TLS `8883` transport with exponential-backoff auto-reconnect, `pushall` storm throttling, and incremental `JsonElement` merging into immutable `PrinterStateSnapshot` instances (temperatures, 4 cooling fans, 70+ print stages, AMS units & external spool trays, HMS health fault codes, and firmware control authorization state).
+- **Async Implicit FTPS & `.3mf` Packaging (`BambuLab.Sdk.Ftp` / `Packaging`)**: Port `990` implicit FTPS directory browsing, upload, download, and deletion, plus zero-dependency `.3mf` plate thumbnail and slice metadata extraction.
+- **Dual-Mode Chamber Camera (`BambuLab.Sdk.Camera`)**: Built-in Port `6000` TLS binary authentication and live JPEG frame streaming (`CaptureSnapshotAsync` / `ReadFramesAsync`) for P1/A1 series printers, plus Port `322` RTSPS stream descriptors for X1/H2D series printers.
 
-### 2. `Gsx.BambuLabPrinter` (`BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/Gsx.BambuLabPrinter.sln`)
-基于 **`.NET 11` + `ABP 11.0.1` + `Volo.Abp.Mapperly` + `SQLite`** 的标准分层模块：
-- **领域与持久化 (`Domain.Shared` / `Domain` / `EntityFrameworkCore`)**：支持多租户 `IMultiTenant`、乐观并发令牌 `ConcurrencyStamp`、凭据全链路加密落库（`IStringEncryptionService`）以及用户归属隔离 + `ManageAll` 管理权限穿透。
-- **混合连接池与事件总线 (`Application`)**：`PrinterSessionManager` 支持设备级 `AutoConnect` 后台常驻守护与按需空闲超时释放，自动刷新分布式遥测缓存并发布 `PrinterStatusChangedEto`、`PrintJobFinishedEto`、`PrinterHmsFaultEto` 分布式事件。
-- **HTTP REST API 与完整 MVC 控制台 (`HttpApi` / `Web` / `Web.Unified`)**：提供拓竹云账号三合一绑定页、3D 打印机机群管理页及单机实时监控与操作工作台（温度/风速/四档调速/跳过零件/AMS 可视化/6000 相机快照/SD 卡 FTPS 直通切片管理）。
+### 2. `MiHome.Sdk` (`MiHome.Sdk/src/MiHome.Sdk`)
+Zero-external-dependency, stateless `.NET` SDK (`net8.0;net10.0;net11.0`) for Xiaomi MiHome / MIoT Cloud:
+- Xiaomi Passport QR-code login ticket generation and status polling (`MiHomePassportClient`).
+- RC4-encrypted MIoT Cloud RPC requests (`MiHomeCloudClient`) with built-in sensitive token masking.
+- Automatic `MIoT-Spec` resolution for XiaoAi smart speaker Text-to-Speech (`MiotSpecTtsAction`) execution.
 
-## 构建与测试
+### 3. `Gsx.BambuLabPrinter` & Companion ABP Modules (`.NET 11` + `ABP 11.0.1`)
+Layered DDD modules built with **ABP Framework 11.0.1**, **Volo.Abp.Mapperly**, and **Entity Framework Core**:
+- **Domain & Persistence (`Domain.Shared` / `Domain` / `EntityFrameworkCore`)**: Multi-tenancy (`IMultiTenant`), optimistic concurrency (`ConcurrencyStamp`), end-to-end credential encryption at rest (`IStringEncryptionService`), per-user resource isolation, and `ManageAll` administrative permission elevation.
+- **Session Pool & Distributed Events (`Application`)**: `PrinterSessionManager` manages per-printer `AutoConnect` background daemons alongside on-demand sessions with idle timeout eviction, updating distributed telemetry caches and publishing `PrinterStatusChangedEto`, `PrintJobFinishedEto`, and `PrinterHmsFaultEto`.
+- **Unified Web Console & REST API (`HttpApi` / `Web` / `Gsx.BambuLabPrinter.Web.Unified`)**: LeptonXLite MVC UI + Swagger OpenAPI endpoints providing 3-in-1 Bambu Cloud account binding, printer fleet management, and a real-time printer workbench (nozzle/bed temperature, fan speeds, 4-tier print speed, object skipping, AMS filament visualization, live chamber camera snapshots, and direct SD card FTPS `.3mf` file management). Localized in Simplified Chinese (`zh-Hans`) and English (`en`).
+- **Event-Driven Notifications (`Notifications.Email` & `Notifications.MiHome`)**: Delivers print completion and HMS fault alerts via SMTP (`Volo.Abp.MailKit`) and voice TTS broadcasts on Xiaomi XiaoAi smart speakers (`Gsx.MiHome`).
+- **First-Run Setup & Maintenance System (`Gsx.Setup` / `Gsx.BambuLabPrinter.Setup` / `gsx-setup`)**:
+  - Enforces safe first-run initialization (`SetupEnforcementMiddleware`) before locking the public setup wizard once completed.
+  - Supports **SQLite** (with automatic WAL mode and UOW write-lock protection) and **PostgreSQL** out of the box, schema initialization/migration, and initial admin user provisioning.
+  - Includes **Safe Mode** fallback if the configured database becomes unreachable at startup, plus live host container reload (`HostLifecycleReloadCoordinator`).
+  - Ships with **`gsx-setup`**, a companion CLI that connects to a running host over local authenticated IPC (Named Pipes on Windows, Unix Domain Sockets on Linux/macOS) or falls back to an offline headless worker when the web host is stopped.
 
-```powershell
-# 构建并运行 BambuLab.Sdk 单元测试
+---
+
+## Deployment Guide
+
+### Option 1: Prebuilt Self-Contained Binaries (Windows / Linux / macOS)
+
+Each GitHub Release provides **self-contained** archives for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64`, and `osx-arm64` (no `.NET 11` runtime installation required). Every archive bundles both executables in the **same directory**:
+- `Gsx.BambuLabPrinter.Web.Unified` (`.exe` on Windows) — Unified Web UI + HTTP API host.
+- `gsx-setup` (`.exe` on Windows) — Interactive setup wizard and maintenance CLI.
+
+```bash
+# Linux / macOS example
+mkdir -p bambulab-printer
+tar -xzf bambulab-printer-v0.2.0-linux-x64.tar.gz -C bambulab-printer
+cd bambulab-printer
+
+# Start the web host (defaults to http://localhost:5000 or ASPNETCORE_URLS)
+ASPNETCORE_URLS="http://0.0.0.0:8080" ./Gsx.BambuLabPrinter.Web.Unified
+```
+
+Open `http://localhost:8080` to complete the Web Setup Wizard, or run `./gsx-setup` from the **same directory** to initialize/inspect the host via CLI.
+
+---
+
+### Option 2: Docker Deployment (`linux/amd64` & `linux/arm64`)
+
+Multi-architecture images are published to GitHub Container Registry (`ghcr.io/sayhellogsx/bambulab.net`) and include both `Gsx.BambuLabPrinter.Web.Unified` (listening on port `8080`) and `/usr/local/bin/gsx-setup`.
+
+#### Critical Docker Persistence & Volume Mounting Details
+
+> **Read carefully before deploying in Docker** — improper volume mounts will cause setup resets or SQLite database loss across container restarts/upgrades.
+
+1. **`/app/App_Data` MUST be mounted to a persistent host directory (or Docker named volume)**
+   The host stores all runtime setup state and local IPC credentials inside `/app/App_Data`:
+   - `setup-state.json`: Records whether the system is initialized (`IsInitialized`) and tracks completed setup steps. **If `/app/App_Data` is not persisted, recreating the container resets the app back into First-Run Setup Wizard mode.**
+   - `appsettings.setup.json`: Stores the active `Database:Provider` (`Sqlite` or `PostgreSql`) and `ConnectionStrings:Default` written by the Setup Wizard or `gsx-setup`.
+   - `setup-endpoint.json`, `setup.ipc.token`, and `setup.sock`: Local authenticated Unix Domain Socket endpoint used by `docker exec -it <container> gsx-setup`.
+
+2. **SQLite database files (`*.db`, `*.db-wal`, `*.db-shm`) MUST reside inside a mounted directory**
+   - **Default path caveat**: The default SQLite connection string (`Data Source=BambuLabPrinter_Unified.db`) resolves relative to `/app` (`/app/BambuLabPrinter_Unified.db`), which is **outside** `/app/App_Data` and will be lost when the container is removed unless redirected or mounted.
+   - **NEVER bind-mount a single `.db` file** (e.g., `-v ./BambuLabPrinter_Unified.db:/app/BambuLabPrinter_Unified.db`):
+     1. If the file does not already exist on the host, Docker creates an **empty directory** at that path, causing SQLite to fail on open.
+     2. `SqliteSetupDatabaseProvider` enables **SQLite WAL mode** (`PRAGMA journal_mode=WAL`), which dynamically creates and removes sibling `BambuLabPrinter_Unified.db-wal` and `BambuLabPrinter_Unified.db-shm` files in the **same directory**. File-mounting only the `.db` file leaves `-wal` and `-shm` inside the ephemeral container layer, risking data loss or database corruption on restart.
+   - **Recommended SQLite setup in Docker**: Mount `/app/App_Data` to a host directory, and during the Setup Wizard (or via `gsx-setup`) set the SQLite connection string to:
+     ```text
+     Data Source=App_Data/BambuLabPrinter_Unified.db
+     ```
+     This keeps `setup-state.json`, `appsettings.setup.json`, and `BambuLabPrinter_Unified.db` (`+ -wal / -shm`) together inside one persisted directory. Alternatively, mount a dedicated directory (e.g., `-v ./db:/app/db`) and use `Data Source=db/BambuLabPrinter_Unified.db`.
+   - **NEVER mount `/app` itself** to an empty host directory — `/app` contains the compiled application binaries.
+
+3. **Filesystem & LAN networking notes**
+   - **Use a native local filesystem or Docker named volume** for `/app/App_Data` and SQLite data. Avoid SMB/CIFS/NFS network shares (and on Windows Docker Desktop, prefer WSL2 native paths or named volumes over `/mnt/c` bind mounts), because `/app/App_Data/setup.sock` binds a Unix Domain Socket and SQLite WAL mode requires POSIX file locking / shared-memory semantics.
+   - **`/app/Logs` (optional)**: Mount `/app/Logs` to persist rolling Serilog files (`Logs/logs.txt`).
+   - **LAN / Hybrid printer access**: Ensure the container host can route outbound TCP to your printers on the LAN (`8883` for LAN MQTT, `990` + passive ports for Implicit FTPS, `6000` for P1/A1 camera, or `322` for X1/H2D RTSPS). On Linux hosts requiring direct L2 subnet access, `--network host` can also be used.
+
+#### Quick Start with Docker + SQLite
+
+```bash
+mkdir -p ./bambulab-data/app_data ./bambulab-data/logs
+
+docker run -d \
+  --name bambulab-printer \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -v "$(pwd)/bambulab-data/app_data:/app/App_Data" \
+  -v "$(pwd)/bambulab-data/logs:/app/Logs" \
+  ghcr.io/sayhellogsx/bambulab.net:latest
+```
+
+Then either:
+- **Via Browser**: Open `http://localhost:8080`, select **SQLite**, set **Connection String** to `Data Source=App_Data/BambuLabPrinter_Unified.db`, create the initial admin user, and finish setup; **or**
+- **Via CLI (`gsx-setup`) inside the container**:
+  ```bash
+  # Interactive TUI setup wizard
+  docker exec -it bambulab-printer gsx-setup
+
+  # Or non-interactive CLI provisioning
+  docker exec -it bambulab-printer gsx-setup status
+  docker exec -it bambulab-printer gsx-setup steps
+  ```
+
+#### Docker Compose Example (with PostgreSQL)
+
+```yaml
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bambulab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: change_me_strong_password
+      POSTGRES_DB: BambuLabPrinter_Unified
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d BambuLabPrinter_Unified"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    image: ghcr.io/sayhellogsx/bambulab.net:latest
+    container_name: bambulab-printer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./app_data:/app/App_Data
+      - ./logs:/app/Logs
+
+volumes:
+  pgdata:
+```
+
+When completing setup against the Compose PostgreSQL service above, select **PostgreSQL** and use:
+```text
+Host=postgres;Port=5432;Database=BambuLabPrinter_Unified;Username=postgres;Password=change_me_strong_password
+```
+
+---
+
+## `gsx-setup` CLI Reference
+
+`gsx-setup` is bundled alongside `Gsx.BambuLabPrinter.Web.Unified` in all release archives and at `/usr/local/bin/gsx-setup` in the Docker image:
+
+```text
+gsx-setup [wizard] [options]                                   # Launch interactive setup wizard
+gsx-setup status [--json]                                      # Show initialization & Safe Mode status
+gsx-setup steps [--json]                                       # List setup steps and field schemas
+gsx-setup get --step <stepId> [--field <key>]                  # Read current (masked) step configuration
+gsx-setup test --step <stepId> --set <Key=Value> [...]         # Validate & test step settings (e.g. DB ping)
+gsx-setup set --step <stepId> --set <Key=Value> [--complete]   # Persist step values (and optionally lock setup)
+gsx-setup apply --file <config.json> [--complete]              # Batch-apply steps from a JSON file
+gsx-setup complete                                             # Finalize setup & lock public Web Setup Wizard
+gsx-setup reload                                               # Trigger live host container reload
+```
+
+---
+
+## Local Development, Build & Testing
+
+### Prerequisites
+- **.NET 11 SDK** (`11.0.100` or later; `.NET 8` / `.NET 10` optional if multi-targeting SDK tests)
+- **Node.js 22+** & **Yarn**
+- **ABP CLI** (`dotnet tool install -g Volo.Abp.Cli`) to populate `wwwroot/libs` (ignored by git)
+
+> **Note on Package Feeds**: The repository's root `NuGet.Config` and `Web.Unified/yarn.lock` reference internal proxy feeds used in the primary development environment. When building on an external machine, point `NuGet.Config` to `https://api.nuget.org/v3/index.json` and rewrite `yarn.lock` tarball URLs to `https://registry.npmjs.org/` (see `Dockerfile` for the exact one-line commands).
+
+### Restore Frontend Assets & Build
+
+```bash
+# 1. Restore static frontend libraries into Web.Unified/wwwroot/libs
+abp install-libs -wd BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Web.Unified
+
+# 2. Build and run BambuLab.Sdk & MiHome.Sdk unit tests
 dotnet test BambuLab.Sdk/BambuLab.Sdk.sln
+dotnet test MiHome.Sdk/tests/MiHome.Sdk.Tests/MiHome.Sdk.Tests.csproj
 
-# 构建并运行 ABP 模块与集成测试
+# 3. Build the ABP solution and run module tests
 dotnet build BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/Gsx.BambuLabPrinter.sln
 dotnet test BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/test/Gsx.BambuLabPrinter.EntityFrameworkCore.Tests/Gsx.BambuLabPrinter.EntityFrameworkCore.Tests.csproj
+dotnet test BambuLab.Net/abp/modules/Gsx.BambuLabPrinter.Setup/test/Gsx.BambuLabPrinter.Setup.Tests/Gsx.BambuLabPrinter.Setup.Tests.csproj
+
+# 4. Run the Unified Web Host locally
+dotnet run --project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Web.Unified/Gsx.BambuLabPrinter.Web.Unified.csproj
 ```
+
+---
+
+## Automated CI/CD Release Pipeline
+
+Defined in `.github/workflows/release.yml`, triggered automatically whenever a `v*` tag (e.g., `v0.2.0`) is pushed:
+1. **`main` Branch Ancestry Guard (`verify-tag`)**: Verifies via `git merge-base --is-ancestor` that the tagged commit belongs to `origin/main` (tags pushed on non-`main` branches are skipped cleanly).
+2. **Frontend Asset Bundle (`prepare-web-assets`)**: Restores `wwwroot/libs` once via `Volo.Abp.Cli` against official public registries.
+3. **6-Platform Native Self-Contained Matrix (`build-binaries`)**: Publishes and merges `Gsx.BambuLabPrinter.Web.Unified` + `gsx-setup` for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64`, and `osx-arm64`, running native CLI smoke tests.
+4. **Multi-Arch GHCR Docker Push (`build-docker`)**: Cross-compiles `linux/amd64` and `linux/arm64` images using `$BUILDPLATFORM` and pushes to `ghcr.io/<owner>/<repo>` (`latest` tag is only updated on non-prerelease tags).
+5. **GitHub Release (`publish-release`)**: Publishes all platform archives together with `SHA256SUMS.txt` and deployment instructions.

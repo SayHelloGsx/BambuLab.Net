@@ -1,0 +1,417 @@
+name: Release Build & Publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  WEB_PROJECT_DIR: BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Web.Unified
+  WEB_PROJECT_PATH: BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Web.Unified/Gsx.BambuLabPrinter.Web.Unified.csproj
+  CLI_PROJECT_PATH: BambuLab.Net/abp/modules/Gsx.Setup/cli/Gsx.Setup.Cli/Gsx.Setup.Cli.csproj
+
+jobs:
+  verify-tag:
+    name: Verify Tag on main
+    runs-on: ubuntu-latest
+    outputs:
+      is_on_main: ${{ steps.check.outputs.is_on_main }}
+      tag_name: ${{ steps.check.outputs.tag_name }}
+      version: ${{ steps.check.outputs.version }}
+      is_prerelease: ${{ steps.check.outputs.is_prerelease }}
+      ghcr_image: ${{ steps.check.outputs.ghcr_image }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tagged commit belongs to main branch
+        id: check
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REPO_NAME: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+
+          TARGET_COMMIT="$(git rev-parse "${COMMIT_SHA}^{commit}")"
+          TAG_NAME="${REF_NAME}"
+          VERSION="${TAG_NAME#v}"
+          GHCR_IMAGE="ghcr.io/$(echo "${REPO_NAME}" | tr '[:upper:]' '[:lower:]')"
+
+          if [[ "${TAG_NAME}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          {
+            echo "tag_name=${TAG_NAME}"
+            echo "version=${VERSION}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+            echo "ghcr_image=${GHCR_IMAGE}"
+          } >> "${GITHUB_OUTPUT}"
+
+          if git merge-base --is-ancestor "${TARGET_COMMIT}" refs/remotes/origin/main; then
+            echo "is_on_main=true" >> "${GITHUB_OUTPUT}"
+            echo "Verified: tag '${TAG_NAME}' (${TARGET_COMMIT}) is on 'main'."
+          else
+            echo "is_on_main=false" >> "${GITHUB_OUTPUT}"
+            echo "::warning::Tag '${TAG_NAME}' (${TARGET_COMMIT}) is not an ancestor of 'origin/main'. Skipping release build."
+            {
+              echo "### Skipped Release Build"
+              echo "Tag \`${TAG_NAME}\` (\`${TARGET_COMMIT}\`) does not point to a commit on \`main\`."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+  prepare-web-assets:
+    name: Restore ABP Frontend Assets
+    needs: verify-tag
+    if: needs.verify-tag.outputs.is_on_main == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          include-prerelease: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore wwwroot/libs via ABP CLI
+        shell: bash
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          set -euo pipefail
+
+          cat > NuGet.Config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+            </packageSources>
+          </configuration>
+          EOF
+
+          sed -i 's|https://[^/]*/[^"]*/npm/registry/|https://registry.npmjs.org/|g' "${WEB_PROJECT_DIR}/yarn.lock"
+
+          npm install -g yarn
+          dotnet tool install -g Volo.Abp.Cli --configfile NuGet.Config
+          export PATH="${PATH}:${HOME}/.dotnet/tools"
+
+          abp install-libs -wd "${WEB_PROJECT_DIR}"
+
+          if [[ ! -d "${WEB_PROJECT_DIR}/wwwroot/libs/abp" ]]; then
+            echo "::error::wwwroot/libs was not populated properly by abp install-libs."
+            exit 1
+          fi
+
+          tar -C "${WEB_PROJECT_DIR}/wwwroot" -czf wwwroot-libs.tar.gz libs
+
+      - name: Upload wwwroot/libs bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-unified-wwwroot-libs
+          path: wwwroot-libs.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  build-binaries:
+    name: Build (${{ matrix.rid }})
+    needs:
+      - verify-tag
+      - prepare-web-assets
+    if: needs.verify-tag.outputs.is_on_main == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+            ext: zip
+            smoke_test: true
+          - rid: win-arm64
+            os: windows-latest
+            ext: zip
+            smoke_test: false
+          - rid: linux-x64
+            os: ubuntu-latest
+            ext: tar.gz
+            smoke_test: true
+          - rid: linux-arm64
+            os: ubuntu-latest
+            ext: tar.gz
+            smoke_test: false
+          - rid: osx-x64
+            os: macos-latest
+            ext: tar.gz
+            smoke_test: false
+          - rid: osx-arm64
+            os: macos-latest
+            ext: tar.gz
+            smoke_test: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          include-prerelease: true
+
+      - name: Download wwwroot/libs bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: web-unified-wwwroot-libs
+          path: .
+
+      - name: Configure public NuGet source and extract wwwroot/libs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+            </packageSources>
+          </configuration>
+          '@ | Set-Content -Path NuGet.Config -Encoding UTF8
+
+          $wwwrootDir = Join-Path $env:WEB_PROJECT_DIR 'wwwroot'
+          New-Item -ItemType Directory -Force -Path $wwwrootDir | Out-Null
+          tar -C $wwwrootDir -xzf wwwroot-libs.tar.gz
+
+          if (-not (Test-Path (Join-Path $wwwrootDir 'libs/abp'))) {
+            throw "Failed to extract wwwroot/libs into $wwwrootDir"
+          }
+
+      - name: Publish Web.Unified and gsx-setup (Self-Contained)
+        shell: pwsh
+        env:
+          RID: ${{ matrix.rid }}
+          VERSION: ${{ needs.verify-tag.outputs.version }}
+          SMOKE_TEST: ${{ matrix.smoke_test }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          dotnet publish $env:CLI_PROJECT_PATH `
+            -c Release `
+            -r $env:RID `
+            --self-contained true `
+            -p:Version=$env:VERSION `
+            -o ./staging/cli
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for Gsx.Setup.Cli ($env:RID)" }
+
+          dotnet publish $env:WEB_PROJECT_PATH `
+            -c Release `
+            -r $env:RID `
+            --self-contained true `
+            -p:Version=$env:VERSION `
+            -o ./staging/web
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for Web.Unified ($env:RID)" }
+
+          New-Item -ItemType Directory -Force -Path ./staging/package | Out-Null
+          Copy-Item -Path ./staging/cli/* -Destination ./staging/package -Recurse -Force
+          Copy-Item -Path ./staging/web/* -Destination ./staging/package -Recurse -Force
+
+          # Clean up any runtime state directories if present
+          foreach ($dirName in @('Logs', 'App_Data')) {
+            $target = Join-Path ./staging/package $dirName
+            if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+          }
+          Get-ChildItem -Path ./staging/package -Include *.db,*.db-shm,*.db-wal,*.sqlite* -Recurse | Remove-Item -Force
+
+          $exeSuffix = if ($env:RID.StartsWith('win-')) { '.exe' } else { '' }
+          $webExe = Join-Path ./staging/package "Gsx.BambuLabPrinter.Web.Unified$exeSuffix"
+          $cliExe = Join-Path ./staging/package "gsx-setup$exeSuffix"
+          $webDll = Join-Path ./staging/package 'Gsx.BambuLabPrinter.Web.Unified.dll'
+          $libsCheck = Join-Path ./staging/package 'wwwroot/libs/abp'
+
+          foreach ($requiredPath in @($webExe, $cliExe, $webDll, $libsCheck)) {
+            if (-not (Test-Path $requiredPath)) {
+              throw "Expected build artifact missing: $requiredPath"
+            }
+          }
+
+          if (-not $env:RID.StartsWith('win-')) {
+            chmod +x $webExe $cliExe
+          }
+
+          if ($env:SMOKE_TEST -eq 'true') {
+            & $cliExe --help | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "gsx-setup smoke test failed on $env:RID" }
+          }
+
+      - name: Package release archive (Windows .zip)
+        if: matrix.ext == 'zip'
+        shell: pwsh
+        env:
+          RID: ${{ matrix.rid }}
+          TAG_NAME: ${{ needs.verify-tag.outputs.tag_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path ./dist | Out-Null
+          $archiveName = "bambulab-printer-$($env:TAG_NAME)-$($env:RID).zip"
+          $archivePath = Join-Path ./dist $archiveName
+          Compress-Archive -Path ./staging/package/* -DestinationPath $archivePath -Force
+
+          $hash = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $archiveName" | Set-Content -Path "$archivePath.sha256" -NoNewline -Encoding ASCII
+
+      - name: Package release archive (Unix .tar.gz)
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        env:
+          RID: ${{ matrix.rid }}
+          TAG_NAME: ${{ needs.verify-tag.outputs.tag_name }}
+          COPYFILE_DISABLE: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p ./dist
+          ARCHIVE_NAME="bambulab-printer-${TAG_NAME}-${RID}.tar.gz"
+          ARCHIVE_PATH="./dist/${ARCHIVE_NAME}"
+
+          chmod +x ./staging/package/Gsx.BambuLabPrinter.Web.Unified ./staging/package/gsx-setup
+          (cd ./staging/package && tar -czf "../../dist/${ARCHIVE_NAME}" *)
+
+          HASH="$(pwsh -NoProfile -Command "(Get-FileHash -Path '${ARCHIVE_PATH}' -Algorithm SHA256).Hash.ToLowerInvariant()")"
+          printf '%s  %s' "${HASH}" "${ARCHIVE_NAME}" > "${ARCHIVE_PATH}.sha256"
+
+      - name: Upload platform archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-asset-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
+  build-docker:
+    name: Build & Push Docker (amd64 + arm64)
+    needs: verify-tag
+    if: needs.verify-tag.outputs.is_on_main == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ needs.verify-tag.outputs.ghcr_image }}
+          tags: |
+            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ needs.verify-tag.outputs.is_prerelease == 'false' }}
+
+      - name: Build and push multi-arch Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ needs.verify-tag.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - verify-tag
+      - build-binaries
+      - build-docker
+    if: needs.verify-tag.outputs.is_on_main == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-asset-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate combined SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          for f in *.sha256; do
+            cat "$f"
+            echo ""
+          done | sort -k2 > SHA256SUMS.txt
+          rm -f *.sha256
+          ls -lh
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.verify-tag.outputs.tag_name }}
+          name: ${{ needs.verify-tag.outputs.tag_name }}
+          prerelease: ${{ needs.verify-tag.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          files: release-assets/*
+          body: |
+            ### 部署包说明 (Web.Unified + gsx-setup)
+            每个平台压缩包均为**自包含部署（Self-Contained）**，无需预先安装 .NET 11 运行时，解压后同目录同时包含：
+            - `Gsx.BambuLabPrinter.Web.Unified`（Windows 下为 `.exe`）：一体化 Web 控制台与 HTTP API 主程序
+            - `gsx-setup`（Windows 下为 `.exe`）：命令行初始化与运维配置工具（在同目录直接执行即可通过本地 IPC / 离线模式连接宿主）
+
+            ### Docker 多架构镜像 (`linux/amd64`, `linux/arm64`)
+            ```bash
+            docker pull ${{ needs.verify-tag.outputs.ghcr_image }}:${{ needs.verify-tag.outputs.tag_name }}
+
+            # 启动容器
+            docker run -d --name bambulab-printer \
+              -p 8080:8080 \
+              -v $(pwd)/app_data:/app/App_Data \
+              -v $(pwd)/logs:/app/Logs \
+              ${{ needs.verify-tag.outputs.ghcr_image }}:${{ needs.verify-tag.outputs.tag_name }}
+
+            # 在容器内调用 gsx-setup 向导或查看状态（使用 SQLite 时建议将连接串设为 Data Source=App_Data/BambuLabPrinter_Unified.db 以持久化到挂载卷）
+            docker exec -it bambulab-printer gsx-setup status
+            ```
