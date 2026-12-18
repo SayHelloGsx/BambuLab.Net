@@ -30,6 +30,37 @@ Read this file when working on a `.Web` module (Razor Pages/MVC), `.HttpApi.Clie
   - Dynamic JS proxies: ABP exposes service proxies via `/Abp/ServiceProxyScript` when the service is exposed remotely, keeping frontend calls aligned with backend routes and error handling.
 - **Other UI frameworks**: If a host uses Blazor (WebApp Interactive Auto / MudBlazor in ABP 10.4+) or Angular, follow that host's UI stack and proxy-generation flow rather than mixing UI frameworks inside a module.
 
+### Production pitfalls: NUglify JS minification, list empty states, and LeptonXLite mobile layout
+
+1. **`NUglify` scope-hoisting bug in `<abp-script>` bundles (`Production` mode)**:
+   - In `Production` (`AbpBundlingMode.BundleAndMinify`), ABP minifies `<abp-script>` files with `NUglify`. If an IIFE starts with an early guard (`if (!root) return;`) followed by `const`/`let` variables and `function` (or `async function`) declarations, `NUglify` rewrites the body into `if (root) { const l = ...; let cache = ...; }` **and** hoists the `function` declarations outside that `if` block to the top of the IIFE. Because `const`/`let` remain block-scoped inside `if (root)`, calling any hoisted function throws `ReferenceError` at runtime in Production (while working in `Development` where `BundlingMode.None` skips `NUglify`).
+   - **Rule**: Never place `const`/`let` + `function` declarations after an early `if (!el) return;` in the same function scope. Always wrap page/modal logic inside an `init(root)` function with no top-level early `return`:
+     ```javascript
+     (function () {
+         function init(root) {
+             const l = abp.localization.getResource('MyResource');
+             let itemsCache = [];
+
+             async function loadItems() {
+                 // Safe: l, itemsCache, and loadItems share the exact top-level scope of init()
+             }
+
+             loadItems();
+         }
+
+         const root = document.getElementById('MyAppRoot');
+         if (root) {
+             init(root);
+         }
+     })();
+     ```
+2. **Client-rendered list & table states (Loading / Empty / Error)**:
+   - Never leave a `<tbody>` or list container permanently blank or stuck on `"正在加载..."` (`Loading...`).
+   - Provide a brief initial loading placeholder in Razor markup (matching exact table `colspan`), wrap `abp.ajax` list loads in `try / catch`, render a localized error fallback (`Common:LoadFailedRetry`) in `catch`, and render a context-specific localized empty state (e.g., `"尚未绑定米家账号"` / `"当前还没有接入 3D 打印机"` plus actionable guidance, rather than a generic `"当前列表为空"`) whenever `items.length === 0`.
+3. **`LeptonXLite` 6.0 mobile footbar offset (`bottom: 72px` bug)**:
+   - `Volo.Abp.AspNetCore.Mvc.UI.Theme.LeptonXLite` `6.0.0` ships `layout-bundle.css` with `@media only screen and (max-width: 767px) { .lpx-footbar-container { bottom: 72px; } }` inherited from LeptonX Commercial's bottom mobile tab bar, even though LeptonX Lite places `.lpx-mobile-navbar` (`72px`) at the **top** of the viewport. Without an override, the mobile copyright footer (`Lepton Theme by Volosoft`) floats `72px` above the bottom of the screen and exposes extra `.lpx-content-container` (`min-height: 100vh`) background underneath.
+   - **Rule**: In hosts using `LeptonXLite` `6.0.x` (such as `Gsx.BambuLabPrinter.Web.Unified`), keep a global stylesheet (e.g. `wwwroot/global-styles.css`) registered via `AbpBundlingOptions` on `LeptonXLiteThemeBundles.Styles.Global` that resets `.lpx-footbar-container { bottom: 0 !important; padding-bottom: env(safe-area-inset-bottom, 0px); }` and adjusts `#lpx-wrapper, .lpx-content-container` `min-height` to `calc(100dvh - 72px)` (with `calc(100vh - 72px)` fallback) under `@media only screen and (max-width: 767px)`.
+
 ## HTTP API client proxies (`.HttpApi.Client`)
 
 ABP provides both **Dynamic** and **Static** C# API client proxies over `Application.Contracts` interfaces. Both automatically propagate auth tokens, `__tenant`, correlation IDs, Accept-Language culture, JSON serialization, and remote error translation (`AbpRemoteCallException`).
