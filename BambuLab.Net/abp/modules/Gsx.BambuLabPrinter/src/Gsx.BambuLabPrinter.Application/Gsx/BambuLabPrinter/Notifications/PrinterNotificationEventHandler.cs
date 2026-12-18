@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading.Tasks;
 using BambuLab.Sdk;
 using Gsx.BambuLabPrinter.Devices;
 using Gsx.BambuLabPrinter.Events;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EventBus.Distributed;
+using Volo.Abp.Localization;
 using Volo.Abp.MultiTenancy;
+using Volo.Abp.Settings;
 using Volo.Abp.Uow;
 
 namespace Gsx.BambuLabPrinter.Notifications;
@@ -23,6 +27,8 @@ public class PrinterNotificationEventHandler :
     private readonly PrinterNotificationTemplateRenderer _templateRenderer;
     private readonly ICurrentTenant _currentTenant;
     private readonly IUnitOfWorkManager _unitOfWorkManager;
+    private readonly ISettingProvider _settingProvider;
+    private readonly IOptions<AbpLocalizationOptions> _localizationOptions;
     private readonly ILogger<PrinterNotificationEventHandler> _logger;
 
     public PrinterNotificationEventHandler(
@@ -31,6 +37,8 @@ public class PrinterNotificationEventHandler :
         PrinterNotificationTemplateRenderer templateRenderer,
         ICurrentTenant currentTenant,
         IUnitOfWorkManager unitOfWorkManager,
+        ISettingProvider settingProvider,
+        IOptions<AbpLocalizationOptions> localizationOptions,
         ILogger<PrinterNotificationEventHandler> logger)
     {
         _deviceRepository = deviceRepository;
@@ -38,6 +46,8 @@ public class PrinterNotificationEventHandler :
         _templateRenderer = templateRenderer;
         _currentTenant = currentTenant;
         _unitOfWorkManager = unitOfWorkManager;
+        _settingProvider = settingProvider;
+        _localizationOptions = localizationOptions;
         _logger = logger;
     }
 
@@ -133,10 +143,14 @@ public class PrinterNotificationEventHandler :
         DateTime occurredAtUtc)
     {
         List<DeviceNotificationRule> rules;
+        string? defaultLanguage;
         using (_currentTenant.Change(tenantId))
         using (var uow = _unitOfWorkManager.Begin(requiresNew: true, isTransactional: false))
         {
             rules = await _deviceRepository.GetEnabledNotificationRulesAsync(deviceId, triggerState);
+            defaultLanguage = rules.Count > 0
+                ? await _settingProvider.GetOrNullAsync(LocalizationSettingNames.DefaultLanguage)
+                : null;
             await uow.CompleteAsync();
         }
 
@@ -144,6 +158,9 @@ public class PrinterNotificationEventHandler :
         {
             return;
         }
+
+        using var tenantScope = _currentTenant.Change(tenantId);
+        using var cultureScope = UseNotificationCulture(defaultLanguage);
 
         var stateDisplayName = _templateRenderer.GetStateDisplayName(triggerState);
 
@@ -248,6 +265,56 @@ public class PrinterNotificationEventHandler :
             default:
                 return false;
         }
+    }
+
+    private IDisposable? UseNotificationCulture(string? defaultLanguage)
+    {
+        var (culture, uiCulture) = ResolveNotificationCultureNames(defaultLanguage);
+        if (string.IsNullOrWhiteSpace(culture))
+        {
+            return null;
+        }
+
+        try
+        {
+            return CultureHelper.Use(culture, uiCulture);
+        }
+        catch (CultureNotFoundException ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Configured notification default language '{DefaultLanguage}' is not a valid culture; falling back to current culture.",
+                defaultLanguage);
+            return null;
+        }
+    }
+
+    private (string? Culture, string? UiCulture) ResolveNotificationCultureNames(string? defaultLanguage)
+    {
+        if (!string.IsNullOrWhiteSpace(defaultLanguage))
+        {
+            var parts = defaultLanguage.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length >= 2)
+            {
+                return (parts[0], parts[1]);
+            }
+
+            if (parts.Length == 1)
+            {
+                return (parts[0], parts[0]);
+            }
+        }
+
+        var languages = _localizationOptions.Value.Languages;
+        if (languages.Count > 0)
+        {
+            var primary = languages[0];
+            var culture = primary.CultureName;
+            var uiCulture = string.IsNullOrWhiteSpace(primary.UiCultureName) ? culture : primary.UiCultureName;
+            return (culture, uiCulture);
+        }
+
+        return (null, null);
     }
 
     private static DateTime NormalizeUtc(DateTime dt) =>

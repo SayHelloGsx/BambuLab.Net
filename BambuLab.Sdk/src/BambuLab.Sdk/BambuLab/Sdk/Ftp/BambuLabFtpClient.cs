@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BambuLab.Sdk.Exceptions;
 using FluentFTP;
+using FluentFTP.BouncyCastle;
 
 namespace BambuLab.Sdk.Ftp;
 
@@ -29,8 +30,15 @@ public class BambuLabFtpClient : IAsyncDisposable
         return new AsyncFtpClient(ServerIp, new NetworkCredential(User, AccessCode), Port, new FtpConfig
         {
             EncryptionMode = FtpEncryptionMode.Implicit,
+            DataConnectionEncryption = true,
             DataConnectionType = FtpDataConnectionType.PASV,
             ValidateAnyCertificate = true,
+            CustomStream = typeof(BouncyCastleFtpStream),
+            CustomStreamConfig = new BouncyCastleFtpConfig
+            {
+                RequireSessionResumption = true,
+                AllowLegacyResumption = true
+            },
             ConnectTimeout = 15000,
             ReadTimeout = 30000,
             DataConnectionConnectTimeout = 15000,
@@ -63,7 +71,14 @@ public class BambuLabFtpClient : IAsyncDisposable
         {
             if (client.IsConnected)
             {
-                await client.Disconnect(cancellationToken);
+                try
+                {
+                    await client.Disconnect(CancellationToken.None);
+                }
+                catch
+                {
+                    // Ignore disconnect errors so the primary FTPS exception is preserved.
+                }
             }
         }
     }
