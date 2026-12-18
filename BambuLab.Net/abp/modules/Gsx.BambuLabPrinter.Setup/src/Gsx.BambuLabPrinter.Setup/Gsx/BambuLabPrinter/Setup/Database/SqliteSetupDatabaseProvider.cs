@@ -34,7 +34,7 @@ public class SqliteSetupDatabaseProvider : ISetupDatabaseProvider, ISingletonDep
 
     public bool IsDriverAvailable => true;
 
-    public string DefaultConnectionStringExample => "Data Source=BambuLabPrinter_Unified.db";
+    public string DefaultConnectionStringExample => "Data Source=App_Data/BambuLabPrinter_Unified.db";
 
     public string GetDisplayName(IStringLocalizer localizer) => localizer["DbProvider:Sqlite"].Value;
 

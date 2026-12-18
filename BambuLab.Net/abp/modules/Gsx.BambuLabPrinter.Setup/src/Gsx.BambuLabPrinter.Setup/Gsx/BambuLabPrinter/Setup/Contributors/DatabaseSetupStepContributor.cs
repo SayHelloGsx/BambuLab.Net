@@ -103,11 +103,11 @@ public class DatabaseSetupStepContributor : ISetupStepContributor, ITransientDep
                     Description = _localizer["Field:ConnectionStringDesc"].Value,
                     Placeholder = availableProviders.FirstOrDefault(p =>
                         string.Equals(p.Name, currentProvider, StringComparison.OrdinalIgnoreCase))?.DefaultConnectionStringExample
-                        ?? "Data Source=BambuLabPrinter_Unified.db",
+                        ?? "App_Data/BambuLabPrinter_Unified.db",
                     InputType = SetupFieldInputType.Text,
                     IsRequired = true,
                     CurrentValue = maskedConnStr,
-                    DefaultValue = "Data Source=BambuLabPrinter_Unified.db",
+                    DefaultValue = "Data Source=App_Data/BambuLabPrinter_Unified.db",
                     MaxLength = 2048
                 }
             }
@@ -297,7 +297,7 @@ public class DatabaseSetupStepContributor : ISetupStepContributor, ITransientDep
         var cfgProvider = _configuration[SetupDatabaseProviderHelper.ProviderConfigKey]
             ?? SqliteSetupDatabaseProvider.ProviderName;
         var cfgConn = _configuration.GetConnectionString(_bridgeOptions.ConnectionStringName)
-            ?? "Data Source=BambuLabPrinter_Unified.db";
+            ?? "Data Source=App_Data/BambuLabPrinter_Unified.db";
 
         return (cfgProvider, cfgConn);
     }

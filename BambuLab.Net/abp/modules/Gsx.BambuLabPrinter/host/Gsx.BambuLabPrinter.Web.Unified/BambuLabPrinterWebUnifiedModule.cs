@@ -37,6 +37,7 @@ using Volo.Abp.AspNetCore.Mvc.UI.Theme.Shared;
 using Volo.Abp.AspNetCore.Serilog;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
 using Volo.Abp.Autofac;
+using Volo.Abp.BackgroundWorkers;
 using Volo.Abp.Data;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.EntityFrameworkCore.PostgreSql;
@@ -134,6 +135,7 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
 
         context.Services.AddAbpDbContext<UnifiedDbContext>();
         SetupDatabaseProviderHelper.ConfigureHostDatabase(context, configuration);
+        ConfigurePreSetupDatabaseBypass(context.Services);
 
         if (hostingEnvironment.IsDevelopment())
         {
@@ -220,6 +222,37 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
+        });
+    }
+
+    private static void ConfigurePreSetupDatabaseBypass(IServiceCollection services)
+    {
+        services.ConfigureWhenUninitialized<PermissionManagementOptions>(options =>
+        {
+            options.SaveStaticPermissionsToDatabase = false;
+            options.IsDynamicPermissionStoreEnabled = false;
+        });
+
+        services.ConfigureWhenUninitialized<FeatureManagementOptions>(options =>
+        {
+            options.SaveStaticFeaturesToDatabase = false;
+            options.IsDynamicFeatureStoreEnabled = false;
+        });
+
+        services.ConfigureWhenUninitialized<SettingManagementOptions>(options =>
+        {
+            options.SaveStaticSettingsToDatabase = false;
+            options.IsDynamicSettingStoreEnabled = false;
+        });
+
+        services.ConfigureWhenUninitialized<AbpBackgroundWorkerOptions>(options =>
+        {
+            options.IsEnabled = false;
+        });
+
+        services.ConfigureWhenUninitialized<BambuLabPrinterOptions>(options =>
+        {
+            options.EnableBackgroundWorker = false;
         });
     }
 
