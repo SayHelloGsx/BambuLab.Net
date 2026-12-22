@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Gsx.BambuLabPrinter.EntityFrameworkCore;
+using Gsx.BambuLabPrinter.Migrations;
 using Gsx.BambuLabPrinter.MultiTenancy;
 using Gsx.BambuLabPrinter.Notifications.Email;
 using Gsx.BambuLabPrinter.Notifications.MiHome;
@@ -23,6 +24,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.OpenApi;
@@ -72,6 +74,7 @@ namespace Gsx.BambuLabPrinter;
     typeof(BambuLabPrinterWebModule),
     typeof(BambuLabPrinterApplicationModule),
     typeof(BambuLabPrinterHttpApiModule),
+    typeof(BambuLabPrinterUnifiedEntityFrameworkCoreModule),
     typeof(BambuLabPrinterEntityFrameworkCoreModule),
     typeof(MiHomeWebModule),
     typeof(MiHomeApplicationModule),
@@ -131,9 +134,14 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
         Configure<BambuLabPrinterSetupOptions>(options =>
         {
             options.UseDbContext<UnifiedDbContext>(dbOpts => new UnifiedDbContext(dbOpts));
+            options.MapMigrationsAssembly(
+                SqliteSetupDatabaseProvider.ProviderName,
+                BambuLabPrinterSqliteMigrationsConsts.AssemblyName);
+            options.MapMigrationsAssembly(
+                PostgreSqlSetupDatabaseProvider.ProviderName,
+                BambuLabPrinterPostgreSqlMigrationsConsts.AssemblyName);
         });
 
-        context.Services.AddAbpDbContext<UnifiedDbContext>();
         SetupDatabaseProviderHelper.ConfigureHostDatabase(context, configuration);
         ConfigurePreSetupDatabaseBypass(context.Services);
 
@@ -302,11 +310,9 @@ public class BambuLabPrinterWebUnifiedModule : AbpModule
             async sp =>
             {
                 var db = sp.GetRequiredService<UnifiedDbContext>();
-                var configuredProvider = context.GetConfiguration()[SetupDatabaseProviderHelper.ProviderConfigKey]
-                    ?? SqliteSetupDatabaseProvider.ProviderName;
-                var provider = SetupDatabaseProviderHelper.GetBuiltInProviders()
-                    .FirstOrDefault(p => string.Equals(p.Name, configuredProvider, StringComparison.OrdinalIgnoreCase))
-                    ?? new SqliteSetupDatabaseProvider();
+                var provider = SetupDatabaseProviderHelper.ResolveActiveProvider(
+                    sp.GetRequiredService<IConfiguration>(),
+                    sp.GetServices<ISetupDatabaseProvider>());
                 await provider.InitializeSchemaAsync(db);
             });
     }

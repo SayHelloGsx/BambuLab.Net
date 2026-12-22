@@ -1,6 +1,7 @@
-﻿using Gsx.MiHome.EntityFrameworkCore;
+using Gsx.MiHome.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.AuditLogging.EntityFrameworkCore;
+using Volo.Abp.Data;
 using Volo.Abp.EntityFrameworkCore;
 using Volo.Abp.FeatureManagement.EntityFrameworkCore;
 using Volo.Abp.Identity.EntityFrameworkCore;
@@ -10,12 +11,12 @@ using Volo.Abp.TenantManagement.EntityFrameworkCore;
 
 namespace Gsx.BambuLabPrinter.EntityFrameworkCore;
 
+[ConnectionStringName("Default")]
 public class UnifiedDbContext : AbpDbContext<UnifiedDbContext>
 {
     public UnifiedDbContext(DbContextOptions<UnifiedDbContext> options)
         : base(options)
     {
-
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

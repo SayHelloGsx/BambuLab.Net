@@ -188,7 +188,8 @@ public class DatabaseSetupStepContributor : ISetupStepContributor, ITransientDep
             if (_bridgeOptions.DbContextFactory != null)
             {
                 var builder = _bridgeOptions.DbContextOptionsBuilderFactory();
-                provider.ConfigureDbContextBuilder(builder, effectiveConn);
+                var migrationsAssembly = _bridgeOptions.GetMigrationsAssemblyOrNull(provider.Name);
+                provider.ConfigureDbContextBuilder(builder, effectiveConn, migrationsAssembly);
                 await using var dbContext = _bridgeOptions.DbContextFactory(builder.Options);
                 await provider.InitializeSchemaAsync(dbContext, cancellationToken);
             }

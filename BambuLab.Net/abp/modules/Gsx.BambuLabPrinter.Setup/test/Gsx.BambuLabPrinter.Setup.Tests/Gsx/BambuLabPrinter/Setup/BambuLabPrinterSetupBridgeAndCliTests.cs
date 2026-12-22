@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Gsx.BambuLabPrinter.EntityFrameworkCore;
+using Gsx.BambuLabPrinter.Migrations;
 using Gsx.BambuLabPrinter.Setup.Contributors;
 using Gsx.BambuLabPrinter.Setup.Database;
 using Gsx.Setup;
@@ -15,6 +18,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -174,6 +178,75 @@ public class BambuLabPrinterSetupBridgeAndCliTests : AbpIntegratedTest<BambuLabP
             "Host=127.0.0.1;Database=app;Username=postgres;Password=MyTopSecretPassword!;Port=5432");
         masked.ShouldNotContain("MyTopSecretPassword!");
         masked.ShouldContain("Password=******");
+    }
+
+    [Fact]
+    public async Task UnifiedMigrationsAssemblies_SqliteAndPostgreSql_Coexist_And_Migrate_Independently()
+    {
+        var setupOptions = new BambuLabPrinterSetupOptions();
+        setupOptions.UseDbContext<UnifiedDbContext>(opts => new UnifiedDbContext(opts));
+        setupOptions.MapMigrationsAssembly(
+            SqliteSetupDatabaseProvider.ProviderName,
+            BambuLabPrinterSqliteMigrationsConsts.AssemblyName);
+        setupOptions.MapMigrationsAssembly(
+            PostgreSqlSetupDatabaseProvider.ProviderName,
+            BambuLabPrinterPostgreSqlMigrationsConsts.AssemblyName);
+
+        // 1. SQLite provider executes Unified.Migrations.Sqlite via MigrateAsync() and populates __EFMigrationsHistory
+        var sqliteProvider = new SqliteSetupDatabaseProvider();
+        var sqliteDbFile = Path.Combine(TempHostDir, "unified_migrated.db");
+        var sqliteBuilder = setupOptions.DbContextOptionsBuilderFactory();
+        sqliteProvider.ConfigureDbContextBuilder(
+            sqliteBuilder,
+            $"Data Source={sqliteDbFile}",
+            setupOptions.GetMigrationsAssemblyOrNull(SqliteSetupDatabaseProvider.ProviderName));
+
+        await using (var sqliteCtx = (UnifiedDbContext)setupOptions.DbContextFactory!(sqliteBuilder.Options))
+        {
+            var sqliteMigrations = sqliteCtx.Database.GetMigrations().ToList();
+            sqliteMigrations.ShouldContain(m => m.EndsWith("_InitialSqlite", StringComparison.Ordinal));
+            sqliteMigrations.ShouldContain(m => m.EndsWith("_AddNotificationRuleCultureNameSqlite", StringComparison.Ordinal));
+            sqliteMigrations.ShouldNotContain(m => m.Contains("PostgreSql", StringComparison.OrdinalIgnoreCase));
+
+            await sqliteProvider.InitializeSchemaAsync(sqliteCtx);
+        }
+
+        await using (var checkConn = new SqliteConnection($"Data Source={sqliteDbFile}"))
+        {
+            await checkConn.OpenAsync();
+
+            await using var historyCmd = checkConn.CreateCommand();
+            historyCmd.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory;";
+            var appliedCount = Convert.ToInt32(await historyCmd.ExecuteScalarAsync());
+            appliedCount.ShouldBe(2);
+
+            await using var colCmd = checkConn.CreateCommand();
+            colCmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('BambuLabPrinterDeviceNotificationRules') WHERE name='CultureName';";
+            var hasCultureCol = Convert.ToInt32(await colCmd.ExecuteScalarAsync());
+            hasCultureCol.ShouldBe(1);
+        }
+
+        // 2. PostgreSQL provider resolves Unified.Migrations.PostgreSql cleanly without seeing SQLite migrations
+        var pgProvider = new PostgreSqlSetupDatabaseProvider();
+        var pgBuilder = setupOptions.DbContextOptionsBuilderFactory();
+        pgProvider.ConfigureDbContextBuilder(
+            pgBuilder,
+            pgProvider.DefaultConnectionStringExample,
+            setupOptions.GetMigrationsAssemblyOrNull(PostgreSqlSetupDatabaseProvider.ProviderName));
+
+        await using (var pgCtx = (UnifiedDbContext)setupOptions.DbContextFactory!(pgBuilder.Options))
+        {
+            PostgreSqlSetupDatabaseProvider.HasPostgreSqlMigrations(pgCtx).ShouldBeTrue();
+
+            var pgMigrations = pgCtx.Database.GetMigrations().ToList();
+            pgMigrations.ShouldContain(m => m.EndsWith("_InitialPostgreSql", StringComparison.Ordinal));
+            pgMigrations.ShouldNotContain(m => m.Contains("Sqlite", StringComparison.OrdinalIgnoreCase));
+
+            var pgMigrationSql = pgCtx.GetService<IMigrator>().GenerateScript();
+            pgMigrationSql.ShouldContain("\"BambuLabPrinterDeviceNotificationRules\"");
+            pgMigrationSql.ShouldContain("\"CultureName\" character varying(32)");
+            pgMigrationSql.ShouldContain("\"__EFMigrationsHistory\"");
+        }
     }
 
     [Fact]

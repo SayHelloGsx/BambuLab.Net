@@ -70,6 +70,9 @@
     <ProjectReference Include="..\..\..\Gsx.Setup\src\Gsx.Setup.Hosting\Gsx.Setup.Hosting.csproj" />
     <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter.Setup\src\Gsx.BambuLabPrinter.Setup\Gsx.BambuLabPrinter.Setup.csproj" />
     <ProjectReference Include="..\Gsx.BambuLabPrinter.Host.Shared\Gsx.BambuLabPrinter.Host.Shared.csproj" />
+    <ProjectReference Include="..\Gsx.BambuLabPrinter.Unified.EntityFrameworkCore\Gsx.BambuLabPrinter.Unified.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\Gsx.BambuLabPrinter.Unified.Migrations.Sqlite\Gsx.BambuLabPrinter.Unified.Migrations.Sqlite.csproj" />
+    <ProjectReference Include="..\Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql\Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql.csproj" />
   </ItemGroup>
 
   <ItemGroup>

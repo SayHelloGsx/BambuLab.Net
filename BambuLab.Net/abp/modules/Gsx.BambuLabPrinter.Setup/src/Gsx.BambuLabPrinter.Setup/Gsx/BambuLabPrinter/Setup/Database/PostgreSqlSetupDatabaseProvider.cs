@@ -15,6 +15,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
@@ -44,16 +45,35 @@ public class PostgreSqlSetupDatabaseProvider : ISetupDatabaseProvider, ISingleto
     {
     }
 
-    public void ConfigureAbpDbContext(AbpDbContextOptions options)
+    public void ConfigureAbpDbContext(AbpDbContextOptions options, string? migrationsAssembly = null)
     {
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
-        options.UseNpgsql();
+        options.Configure(ctx =>
+        {
+            var effectiveAssembly = !string.IsNullOrWhiteSpace(migrationsAssembly)
+                ? migrationsAssembly
+                : ctx.ServiceProvider
+                    .GetService<IOptions<BambuLabPrinterSetupOptions>>()?
+                    .Value
+                    .GetMigrationsAssemblyOrNull(ProviderName);
+
+            ctx.UseNpgsql(!string.IsNullOrWhiteSpace(effectiveAssembly)
+                ? npgsqlOpts => npgsqlOpts.MigrationsAssembly(effectiveAssembly)
+                : null);
+        });
     }
 
-    public void ConfigureDbContextBuilder(DbContextOptionsBuilder builder, string connectionString)
+    public void ConfigureDbContextBuilder(
+        DbContextOptionsBuilder builder,
+        string connectionString,
+        string? migrationsAssembly = null)
     {
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
-        builder.UseNpgsql(connectionString);
+        builder.UseNpgsql(
+            connectionString,
+            !string.IsNullOrWhiteSpace(migrationsAssembly)
+                ? npgsqlOpts => npgsqlOpts.MigrationsAssembly(migrationsAssembly)
+                : null);
     }
 
     public async Task TestConnectionAsync(

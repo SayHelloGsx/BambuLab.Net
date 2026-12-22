@@ -43,10 +43,10 @@ Layered DDD modules built with **ABP Framework 11.0.1**, **Volo.Abp.Mapperly**, 
 - **Domain & Persistence (`Domain.Shared` / `Domain` / `EntityFrameworkCore`)**: Multi-tenancy (`IMultiTenant`), optimistic concurrency (`ConcurrencyStamp`), end-to-end credential encryption at rest (`IStringEncryptionService`), per-user resource isolation, and `ManageAll` administrative permission elevation.
 - **Session Pool & Distributed Events (`Application`)**: `PrinterSessionManager` manages per-printer `AutoConnect` background daemons alongside on-demand sessions with idle timeout eviction, updating distributed telemetry caches and publishing `PrinterStatusChangedEto`, `PrintJobFinishedEto`, and `PrinterHmsFaultEto`.
 - **Unified Web Console & REST API (`HttpApi` / `Web` / `Gsx.BambuLabPrinter.Web.Unified`)**: LeptonXLite MVC UI + Swagger OpenAPI endpoints providing 3-in-1 Bambu Cloud account binding, printer fleet management, and a real-time printer workbench (nozzle/bed temperature, fan speeds, 4-tier print speed, object skipping, AMS filament visualization, live chamber camera snapshots, and direct SD card FTPS `.3mf` file management). Localized in Simplified Chinese (`zh-Hans`) and English (`en`).
-- **Event-Driven Notifications (`Notifications.Email` & `Notifications.MiHome`)**: Delivers print completion and HMS fault alerts via SMTP (`Volo.Abp.MailKit`) and voice TTS broadcasts on Xiaomi XiaoAi smart speakers (`Gsx.MiHome`).
+- **Event-Driven Notifications (`Notifications.Email` & `Notifications.MiHome`)**: Delivers print state, online/offline, and HMS fault alerts via Console, SMTP (`Volo.Abp.MailKit`), and voice TTS broadcasts on Xiaomi XiaoAi smart speakers (`Gsx.MiHome`). Persists each user's UI language (`CultureName`) per notification rule (preserving owner language during `ManageAll` admin edits) so background MQTT event handlers render templates, state placeholders (`{PreviousState}` / `{CurrentState}`), and provider messages in the user's language.
 - **First-Run Setup & Maintenance System (`Gsx.Setup` / `Gsx.BambuLabPrinter.Setup` / `gsx-setup`)**:
   - Enforces safe first-run initialization (`SetupEnforcementMiddleware`) before locking the public setup wizard once completed.
-  - Supports **SQLite** (with automatic WAL mode and UOW write-lock protection) and **PostgreSQL** out of the box, schema initialization/migration, and initial admin user provisioning.
+  - Supports **SQLite** (with automatic WAL mode and UOW write-lock protection) and **PostgreSQL** out of the box via isolated EF Core migration assemblies (`Gsx.BambuLabPrinter.Unified.Migrations.Sqlite` and `Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql` over shared `Gsx.BambuLabPrinter.Unified.EntityFrameworkCore`), automatically applying incremental `MigrateAsync()` updates both during setup and on subsequent host startups.
   - Includes **Safe Mode** fallback if the configured database becomes unreachable at startup, plus live host container reload (`HostLifecycleReloadCoordinator`).
   - Ships with **`gsx-setup`**, a companion CLI that connects to a running host over local authenticated IPC (Named Pipes on Windows, Unix Domain Sockets on Linux/macOS) or falls back to an offline headless worker when the web host is stopped.
 
@@ -220,6 +220,44 @@ dotnet test BambuLab.Net/abp/modules/Gsx.BambuLabPrinter.Setup/test/Gsx.BambuLab
 # 4. Run the Unified Web Host locally
 dotnet run --project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Web.Unified/Gsx.BambuLabPrinter.Web.Unified.csproj
 ```
+
+### Engineering Conventions (EF Core Multi-Provider Migrations & Background Localization)
+
+When modifying persisted entities or background notification workflows in `Gsx.BambuLabPrinter` / `Gsx.MiHome`, follow these repository conventions:
+
+1. **Multi-Provider EF Core Migrations (`SQLite` + `PostgreSQL` Coexistence)**
+   - Keep module EF Core mappings in `*.EntityFrameworkCore` provider-agnostic (no SQLite/PostgreSQL-only column types or raw DDL; always bind string lengths to `Domain.Shared` `*Consts`).
+   - `Web.Unified` shares `UnifiedDbContext` in `host/Gsx.BambuLabPrinter.Unified.EntityFrameworkCore` and isolates provider migrations into two dedicated assemblies mapped via `BambuLabPrinterSetupOptions.MapMigrationsAssembly(...)`:
+     - `host/Gsx.BambuLabPrinter.Unified.Migrations.Sqlite`
+     - `host/Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql`
+   - Whenever any entity mapping changes, generate incremental migrations for **both** `Unified` migration assemblies (plus `HttpApi.Host` if maintaining the standalone SQLite API host):
+     ```bash
+     # 1. Unified Host — SQLite incremental migration (append Sqlite suffix by convention)
+     dotnet ef migrations add <MigrationName>Sqlite \
+       --project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Unified.Migrations.Sqlite \
+       --startup-project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Unified.Migrations.Sqlite \
+       --output-dir Migrations
+
+     # 2. Unified Host — PostgreSQL incremental migration
+     dotnet ef migrations add <MigrationName> \
+       --project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql \
+       --startup-project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql \
+       --output-dir Migrations
+
+     # 3. Standalone HttpApi.Host — SQLite incremental migration
+     dotnet ef migrations add <MigrationName>Sqlite \
+       --project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.HttpApi.Host \
+       --startup-project BambuLab.Net/abp/modules/Gsx.BambuLabPrinter/host/Gsx.BambuLabPrinter.HttpApi.Host \
+       --output-dir Migrations
+     ```
+   - Never check migration support solely by migration name substrings; verify `IMigrationsAssembly.ModelSnapshot` `_Abp_DatabaseProvider` metadata (`EfCoreDatabaseProvider.PostgreSql` vs `EfCoreDatabaseProvider.Sqlite`).
+
+2. **Background Notification & Event Localization Discipline**
+   - Background MQTT/event handlers (`PrinterNotificationEventHandler`) execute without an HTTP request or `ICurrentUser`, so `ISettingProvider` cannot resolve per-user `Abp.Localization.DefaultLanguage`.
+   - Persist the user's effective UI culture (`CultureName`) on user-configured rules (`DeviceNotificationRule`) at save time:
+     - Validate explicit `CultureName` inputs on DTOs (`IValidatableObject` + `CultureInfo.GetCultureInfo`).
+     - When a privileged administrator (`ManageAll`, `CurrentUser.Id != device.OwnerId`) edits another user's rules without passing an explicit `CultureName`, preserve the existing rule/owner `CultureName` instead of overwriting it with the admin's UI language.
+   - During background dispatch, enter `using var cultureScope = CultureHelper.Use(culture, culture)` **per rule** across both template/placeholder rendering (`{PreviousState}`, `{CurrentState}`, `TriggerStateDisplayName`) and `await provider.SendAsync(context)`, expose the resolved `CultureName` on `PrinterNotificationContext`, and catch `CultureNotFoundException` to fall back gracefully to tenant/default language without dropping notifications.
 
 ---
 

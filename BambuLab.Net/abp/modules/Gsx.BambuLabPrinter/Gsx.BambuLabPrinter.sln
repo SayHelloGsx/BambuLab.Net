@@ -103,6 +103,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.BambuLabPrinter.Setup.T
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.BambuLabPrinter.Notifications.Email", "..\Gsx.BambuLabPrinter.Notifications.Email\Gsx.BambuLabPrinter.Notifications.Email.csproj", "{4BF988B8-2491-4366-9097-77A440818647}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql", "host\Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql\Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql.csproj", "{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.BambuLabPrinter.Unified.EntityFrameworkCore", "host\Gsx.BambuLabPrinter.Unified.EntityFrameworkCore\Gsx.BambuLabPrinter.Unified.EntityFrameworkCore.csproj", "{08FF40FD-A9C6-4529-927A-615A2D71BBD0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gsx.BambuLabPrinter.Unified.Migrations.Sqlite", "host\Gsx.BambuLabPrinter.Unified.Migrations.Sqlite\Gsx.BambuLabPrinter.Unified.Migrations.Sqlite.csproj", "{B471C609-6E40-41F9-9156-3A91C0B980F1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -629,6 +635,42 @@ Global
 		{4BF988B8-2491-4366-9097-77A440818647}.Release|x64.Build.0 = Release|Any CPU
 		{4BF988B8-2491-4366-9097-77A440818647}.Release|x86.ActiveCfg = Release|Any CPU
 		{4BF988B8-2491-4366-9097-77A440818647}.Release|x86.Build.0 = Release|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Debug|x64.Build.0 = Debug|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Debug|x86.Build.0 = Debug|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Release|x64.ActiveCfg = Release|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Release|x64.Build.0 = Release|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Release|x86.ActiveCfg = Release|Any CPU
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5}.Release|x86.Build.0 = Release|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Debug|x64.Build.0 = Debug|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Debug|x86.Build.0 = Debug|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Release|x64.ActiveCfg = Release|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Release|x64.Build.0 = Release|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Release|x86.ActiveCfg = Release|Any CPU
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0}.Release|x86.Build.0 = Release|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Debug|x64.Build.0 = Debug|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Debug|x86.Build.0 = Debug|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Release|x64.ActiveCfg = Release|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Release|x64.Build.0 = Release|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Release|x86.ActiveCfg = Release|Any CPU
+		{B471C609-6E40-41F9-9156-3A91C0B980F1}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -677,6 +719,9 @@ Global
 		{9B495F5D-3DE1-45FC-B53C-11B1E3C0A3BC} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
 		{82FFC3A1-2D8C-4F37-9B0F-4BF68B16539B} = {CCD2960C-23CC-4AB4-B84D-60C7AAA52F4D}
 		{4BF988B8-2491-4366-9097-77A440818647} = {E1010000-1111-4111-8111-000000000020}
+		{F3410F5D-257D-42F6-8B54-4F46DFD3C7F5} = {E400416D-2895-4512-9D17-90681EEC7E0A}
+		{08FF40FD-A9C6-4529-927A-615A2D71BBD0} = {E400416D-2895-4512-9D17-90681EEC7E0A}
+		{B471C609-6E40-41F9-9156-3A91C0B980F1} = {E400416D-2895-4512-9D17-90681EEC7E0A}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {C66ECF5B-4230-6E57-890D-EA0AADA07F87}

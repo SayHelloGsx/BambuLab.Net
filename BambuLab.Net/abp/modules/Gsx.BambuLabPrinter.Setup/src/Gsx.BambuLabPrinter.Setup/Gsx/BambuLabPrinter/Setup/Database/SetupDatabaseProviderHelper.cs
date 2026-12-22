@@ -51,7 +51,7 @@ public static class SetupDatabaseProviderHelper
         matched.ConfigureAbpDbContext(options);
     }
 
-    private static ISetupDatabaseProvider ResolveActiveProvider(
+    public static ISetupDatabaseProvider ResolveActiveProvider(
         IConfiguration configuration,
         IEnumerable<ISetupDatabaseProvider>? customProviders = null)
     {

@@ -47,6 +47,9 @@ Configure<AbpLocalizationOptions>(options =>
 - Inherit shared keys with `AddBaseTypes(...)` (e.g., `AbpUiResource` in `HttpApi`/UI modules) rather than duplicating standard strings.
 - Follow ABP naming conventions for automatic UI/validation lookup: `DisplayName:<PropertyName>`, `Enum:<EnumType>.<MemberName>`, and full namespaced error codes (`Module:010001`) mapped via `AbpExceptionLocalizationOptions.MapCodeNamespace(...)`.
 - Culture fallback resolves specific culture → neutral culture → resource default culture → key itself (`zh-Hans` → `zh` → `en` → key). Keep `DefaultCulture` entries complete.
+- **Background localization outside HTTP requests**: Distributed event handlers, MQTT callbacks, and background jobs/workers have no ambient HTTP request culture and `CurrentUser.Id == null` (so `ISettingProvider` cannot read per-user `Abp.Localization.DefaultLanguage`). For user-facing background notifications (such as `DeviceNotificationRule` in `Gsx.BambuLabPrinter`):
+  - Persist `CultureName` on the rule/entity when the owner saves settings (validate explicit DTO `CultureName` inputs formally via `IValidatableObject` + `CultureInfo.GetCultureInfo`), and preserve existing owner `CultureName` when a `ManageAll` administrator updates another user's resource without specifying an explicit `CultureName`.
+  - During dispatch, wrap template/placeholder localization (including state placeholders like `{PreviousState}` / `{CurrentState}`) and `await provider.SendAsync(context)` inside a per-rule `CultureHelper.Use(culture, culture)` scope, propagate the effective `CultureName` on the notification context for downstream/queued providers, lazy-load tenant/global `DefaultLanguage` only when a rule lacks a valid `CultureName`, and catch `CultureNotFoundException` to fall back without dropping notifications.
 
 ## Security: encryption, authentication, dynamic claims, and blobs
 

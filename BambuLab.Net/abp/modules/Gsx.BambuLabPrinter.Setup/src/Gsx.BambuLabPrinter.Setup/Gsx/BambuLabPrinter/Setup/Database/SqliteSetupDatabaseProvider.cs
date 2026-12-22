@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.EntityFrameworkCore;
@@ -46,18 +47,37 @@ public class SqliteSetupDatabaseProvider : ISetupDatabaseProvider, ISingletonDep
         context.Services.AddAlwaysDisableUnitOfWorkTransaction();
     }
 
-    public void ConfigureAbpDbContext(AbpDbContextOptions options)
+    public void ConfigureAbpDbContext(AbpDbContextOptions options, string? migrationsAssembly = null)
     {
         options.PreConfigure(ctx =>
         {
             ctx.DbContextOptions.AddInterceptors(SqliteSetupWalInterceptor.Instance);
         });
-        options.UseSqlite();
+        options.Configure(ctx =>
+        {
+            var effectiveAssembly = !string.IsNullOrWhiteSpace(migrationsAssembly)
+                ? migrationsAssembly
+                : ctx.ServiceProvider
+                    .GetService<IOptions<BambuLabPrinterSetupOptions>>()?
+                    .Value
+                    .GetMigrationsAssemblyOrNull(ProviderName);
+
+            ctx.UseSqlite(!string.IsNullOrWhiteSpace(effectiveAssembly)
+                ? sqliteOpts => sqliteOpts.MigrationsAssembly(effectiveAssembly)
+                : null);
+        });
     }
 
-    public void ConfigureDbContextBuilder(DbContextOptionsBuilder builder, string connectionString)
+    public void ConfigureDbContextBuilder(
+        DbContextOptionsBuilder builder,
+        string connectionString,
+        string? migrationsAssembly = null)
     {
-        builder.UseSqlite(connectionString)
+        builder.UseSqlite(
+                connectionString,
+                !string.IsNullOrWhiteSpace(migrationsAssembly)
+                    ? sqliteOpts => sqliteOpts.MigrationsAssembly(migrationsAssembly)
+                    : null)
             .AddInterceptors(SqliteSetupWalInterceptor.Instance);
     }
 

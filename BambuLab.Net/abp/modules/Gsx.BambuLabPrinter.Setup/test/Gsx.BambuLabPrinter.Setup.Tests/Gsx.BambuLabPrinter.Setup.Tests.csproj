@@ -29,5 +29,8 @@
     <ProjectReference Include="..\..\..\Gsx.Setup\src\Gsx.Setup.Web\Gsx.Setup.Web.csproj" />
     <ProjectReference Include="..\..\..\Gsx.Setup\src\Gsx.Setup.Hosting\Gsx.Setup.Hosting.csproj" />
     <ProjectReference Include="..\..\..\Gsx.Setup\cli\Gsx.Setup.Cli\Gsx.Setup.Cli.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter\host\Gsx.BambuLabPrinter.Unified.EntityFrameworkCore\Gsx.BambuLabPrinter.Unified.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter\host\Gsx.BambuLabPrinter.Unified.Migrations.Sqlite\Gsx.BambuLabPrinter.Unified.Migrations.Sqlite.csproj" />
+    <ProjectReference Include="..\..\..\Gsx.BambuLabPrinter\host\Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql\Gsx.BambuLabPrinter.Unified.Migrations.PostgreSql.csproj" />
   </ItemGroup>
 </Project>

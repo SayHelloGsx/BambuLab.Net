@@ -38,9 +38,12 @@ public interface ISetupDatabaseProvider
 
     void ConfigureHostServices(ServiceConfigurationContext context);
 
-    void ConfigureAbpDbContext(AbpDbContextOptions options);
+    void ConfigureAbpDbContext(AbpDbContextOptions options, string? migrationsAssembly = null);
 
-    void ConfigureDbContextBuilder(DbContextOptionsBuilder builder, string connectionString);
+    void ConfigureDbContextBuilder(
+        DbContextOptionsBuilder builder,
+        string connectionString,
+        string? migrationsAssembly = null);
 
     Task TestConnectionAsync(
         string connectionString,

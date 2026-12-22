@@ -50,7 +50,7 @@ public class MySqlDynamicSetupDatabaseProvider : ISetupDatabaseProvider, ISingle
     {
     }
 
-    public void ConfigureAbpDbContext(AbpDbContextOptions options)
+    public void ConfigureAbpDbContext(AbpDbContextOptions options, string? migrationsAssembly = null)
     {
         var method = AbpExtensionsType.Value?
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -64,7 +64,10 @@ public class MySqlDynamicSetupDatabaseProvider : ISetupDatabaseProvider, ISingle
         method.Invoke(null, new object?[] { options, null });
     }
 
-    public void ConfigureDbContextBuilder(DbContextOptionsBuilder builder, string connectionString)
+    public void ConfigureDbContextBuilder(
+        DbContextOptionsBuilder builder,
+        string connectionString,
+        string? migrationsAssembly = null)
     {
         var method = EfExtensionsType.Value?
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
