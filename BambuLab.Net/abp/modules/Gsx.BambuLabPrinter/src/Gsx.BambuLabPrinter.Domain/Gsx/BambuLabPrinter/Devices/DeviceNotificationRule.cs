@@ -13,6 +13,7 @@ public class DeviceNotificationRule : Entity<Guid>
     public virtual bool IsEnabled { get; protected set; } = true;
     public virtual string? CustomTemplate { get; protected set; }
     public virtual string? ParametersJson { get; protected set; }
+    public virtual string? CultureName { get; protected set; }
 
     protected DeviceNotificationRule()
     {
@@ -25,7 +26,8 @@ public class DeviceNotificationRule : Entity<Guid>
         string providerName,
         bool isEnabled,
         string? customTemplate,
-        string? parametersJson)
+        string? parametersJson,
+        string? cultureName = null)
         : base(id)
     {
         DeviceId = deviceId;
@@ -34,10 +36,14 @@ public class DeviceNotificationRule : Entity<Guid>
             providerName?.Trim(),
             nameof(providerName),
             DeviceNotificationConsts.MaxProviderNameLength);
-        Update(isEnabled, customTemplate, parametersJson);
+        Update(isEnabled, customTemplate, parametersJson, cultureName);
     }
 
-    internal void Update(bool isEnabled, string? customTemplate, string? parametersJson)
+    internal void Update(
+        bool isEnabled,
+        string? customTemplate,
+        string? parametersJson,
+        string? cultureName = null)
     {
         IsEnabled = isEnabled;
         CustomTemplate = string.IsNullOrWhiteSpace(customTemplate)
@@ -46,5 +52,8 @@ public class DeviceNotificationRule : Entity<Guid>
         ParametersJson = string.IsNullOrWhiteSpace(parametersJson)
             ? null
             : Check.Length(parametersJson.Trim(), nameof(parametersJson), DeviceNotificationConsts.MaxParametersJsonLength);
+        CultureName = string.IsNullOrWhiteSpace(cultureName)
+            ? null
+            : Check.Length(cultureName.Trim(), nameof(cultureName), DeviceNotificationConsts.MaxCultureNameLength);
     }
 }

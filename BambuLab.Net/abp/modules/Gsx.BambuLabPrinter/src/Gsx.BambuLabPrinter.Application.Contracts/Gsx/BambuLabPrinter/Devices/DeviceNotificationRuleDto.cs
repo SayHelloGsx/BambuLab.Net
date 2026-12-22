@@ -13,5 +13,6 @@ public class DeviceNotificationRuleDto
     public string ProviderName { get; set; } = string.Empty;
     public bool IsEnabled { get; set; }
     public string? CustomTemplate { get; set; }
+    public string? CultureName { get; set; }
     public Dictionary<string, string> Parameters { get; set; } = new();
 }

@@ -37,6 +37,24 @@ public class PrinterNotificationTemplateRenderer : ITransientDependency
     public string GetDefaultTemplate(PrinterNotificationTriggerState state) =>
         _localizer[$"Notification:DefaultTemplate:{state}"];
 
+    public string LocalizeStateOrFallback(string? rawState, string fallback = "-")
+    {
+        if (string.IsNullOrWhiteSpace(rawState))
+        {
+            return fallback;
+        }
+
+        var trimmed = rawState.Trim();
+        if (!int.TryParse(trimmed, out _) &&
+            Enum.TryParse<PrinterNotificationTriggerState>(trimmed, ignoreCase: true, out var mapped) &&
+            Enum.IsDefined(typeof(PrinterNotificationTriggerState), mapped))
+        {
+            return GetStateDisplayName(mapped);
+        }
+
+        return trimmed;
+    }
+
     public string Render(
         string? customTemplate,
         PrinterNotificationTriggerState triggerState,
@@ -57,8 +75,10 @@ public class PrinterNotificationTemplateRenderer : ITransientDependency
         var localTimeText = occurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
         var progressText = progressPercent.HasValue ? $"{progressPercent.Value}%" : "-";
         var fileText = string.IsNullOrWhiteSpace(fileName) ? "-" : fileName!;
-        var prevText = string.IsNullOrWhiteSpace(previousState) ? "-" : previousState!;
-        var currText = string.IsNullOrWhiteSpace(currentState) ? GetStateDisplayName(triggerState) : currentState!;
+        var prevText = LocalizeStateOrFallback(previousState, "-");
+        var currText = string.IsNullOrWhiteSpace(currentState)
+            ? GetStateDisplayName(triggerState)
+            : LocalizeStateOrFallback(currentState, GetStateDisplayName(triggerState));
         var stageText = string.IsNullOrWhiteSpace(stage) ? "-" : stage!;
         var faultsText = faultCodes is { Count: > 0 } ? string.Join(", ", faultCodes) : "-";
 

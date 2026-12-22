@@ -16,7 +16,7 @@ partial class BambuLabPrinterHttpApiHostMigrationsDbContextModelSnapshot : Model
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210083223_InitialSqlite";
+    public override string LastMigrationId => "20261221050407_AddNotificationRuleCultureNameSqlite";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -231,6 +231,10 @@ partial class BambuLabPrinterHttpApiHostMigrationsDbContextModelSnapshot : Model
         modelBuilder.Entity("Gsx.BambuLabPrinter.Devices.DeviceNotificationRule", b =>
             {
                 b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("CultureName")
+                    .HasMaxLength(32)
                     .HasColumnType("TEXT");
 
                 b.Property<string>("CustomTemplate")

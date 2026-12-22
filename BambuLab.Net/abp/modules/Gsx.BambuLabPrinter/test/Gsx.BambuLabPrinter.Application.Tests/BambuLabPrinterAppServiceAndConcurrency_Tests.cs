@@ -15,8 +15,10 @@ using Volo.Abp;
 using Volo.Abp.Authorization;
 using Volo.Abp.Data;
 using Volo.Abp.EventBus.Distributed;
+using Volo.Abp.Localization;
 using Volo.Abp.Modularity;
 using Volo.Abp.Security.Claims;
+using Volo.Abp.Validation;
 using Xunit;
 
 namespace Gsx.BambuLabPrinter;
@@ -501,5 +503,250 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         reloadedSettings.Rules.Count.ShouldBe(2);
         reloadedSettings.Rules.Single(r => r.TriggerState == PrinterNotificationTriggerState.Pause).CustomTemplate.ShouldBe("UPDATED PAUSE {DeviceName}");
         reloadedSettings.Rules.Single(r => r.TriggerState == PrinterNotificationTriggerState.Finish).CustomTemplate.ShouldBe("DONE {DeviceName}");
+    }
+
+    [Fact]
+    public async Task PrinterNotifications_Persists_CultureName_And_Dispatches_Using_RuleCulture()
+    {
+        var notifySink = GetRequiredService<CapturedPrinterNotificationSink>();
+        notifySink.Clear();
+
+        var dev = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "01P00A39188811",
+            Name = "Culture P1S",
+            ModelName = "C12",
+            ProductName = "P1S",
+            IpAddress = "192.168.1.181",
+            AccessCode = "11223344",
+            AutoConnect = false
+        });
+
+        var initial = await _deviceAppService.GetNotificationSettingsAsync(dev.Id);
+
+        // Save rule under English UI culture
+        DeviceNotificationSettingsDto savedEn;
+        using (CultureHelper.Use("en", "en"))
+        {
+            savedEn = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = initial.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Offline,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        CustomTemplate = null
+                    }
+                }
+            });
+        }
+
+        savedEn.Rules.Single().CultureName.ShouldBe("en");
+        savedEn.Rules.Single().CustomTemplate.ShouldBeNull();
+
+        var handler = GetRequiredService<PrinterNotificationEventHandler>();
+        var eto = new PrinterOnlineStateChangedEto
+        {
+            DeviceId = dev.Id,
+            TenantId = null,
+            OwnerId = BambuLabPrinterTestConsts.UserAId,
+            Serial = dev.Serial,
+            DeviceName = dev.Name,
+            IsOnline = false,
+            OccurredAtUtc = new DateTime(2026, 12, 21, 5, 0, 0, DateTimeKind.Utc)
+        };
+
+        // Even when ambient culture is zh-Hans, rule saved under "en" must dispatch in English
+        using (CultureHelper.Use("zh-Hans", "zh-Hans"))
+        {
+            await handler.HandleEventAsync(eto);
+        }
+
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var enDelivery).ShouldBeTrue();
+        enDelivery.Context.CultureName.ShouldBe("en");
+        enDelivery.Context.TriggerStateDisplayName.ShouldBe("Printer Offline / Powered Off (Offline)");
+        enDelivery.Context.RenderedContent.ShouldNotBeNull();
+        enDelivery.Context.RenderedContent!.ShouldContain("went offline or powered off");
+
+        // Re-save under zh-Hans (including Idle default template that uses {PreviousState}) -> CultureName updates to zh-Hans
+        DeviceNotificationSettingsDto savedZh;
+        using (CultureHelper.Use("zh-Hans", "zh-Hans"))
+        {
+            savedZh = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = savedEn.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Offline,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        CustomTemplate = null
+                    },
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Idle,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        CustomTemplate = null
+                    }
+                }
+            });
+        }
+
+        savedZh.Rules.ShouldAllBe(r => r.CultureName == "zh-Hans");
+
+        // Even when ambient culture is en, rule saved under "zh-Hans" must dispatch in Chinese,
+        // and {PreviousState} in default Idle template must also localize to Chinese!
+        using (CultureHelper.Use("en", "en"))
+        {
+            await handler.HandleEventAsync(eto);
+            await handler.HandleEventAsync(new PrinterStatusChangedEto
+            {
+                DeviceId = dev.Id,
+                TenantId = null,
+                OwnerId = BambuLabPrinterTestConsts.UserAId,
+                Serial = dev.Serial,
+                DeviceName = dev.Name,
+                PreviousGcodeState = nameof(GcodeStateEnum.FINISH),
+                CurrentGcodeState = nameof(GcodeStateEnum.IDLE),
+                CurrentStage = nameof(PrintStatusEnum.IDLE),
+                OccurredAtUtc = new DateTime(2026, 12, 21, 5, 5, 0, DateTimeKind.Utc)
+            });
+        }
+
+        notifySink.Entries.Count.ShouldBe(2);
+        notifySink.Entries.TryDequeue(out var zhDelivery).ShouldBeTrue();
+        zhDelivery.Context.CultureName.ShouldBe("zh-Hans");
+        zhDelivery.Context.TriggerStateDisplayName.ShouldBe("打印机离线/关机 (Offline)");
+        zhDelivery.Context.RenderedContent.ShouldNotBeNull();
+        zhDelivery.Context.RenderedContent!.ShouldContain("已离线或关机");
+
+        notifySink.Entries.TryDequeue(out var zhIdleDelivery).ShouldBeTrue();
+        zhIdleDelivery.Context.CultureName.ShouldBe("zh-Hans");
+        zhIdleDelivery.Context.RenderedContent.ShouldNotBeNull();
+        zhIdleDelivery.Context.RenderedContent!.ShouldContain("上一状态：打印完成 (FINISH)");
+
+        // Admin (ManageAll) editing User A's device under English UI without explicit CultureName
+        // must preserve User A's existing zh-Hans culture rather than overwriting it with "en"
+        DeviceNotificationSettingsDto adminSaved;
+        using (_principalAccessor.Change(BambuLabPrinterTestConsts.CreatePrincipal(BambuLabPrinterTestConsts.AdminUserId, "fleetAdmin", manageAll: true)))
+        using (CultureHelper.Use("en", "en"))
+        {
+            adminSaved = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = savedZh.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Offline,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        CustomTemplate = "{DeviceName}: {PreviousState} -> {CurrentState}"
+                    },
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Finish,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        CustomTemplate = null
+                    }
+                }
+            });
+        }
+
+        adminSaved.Rules.ShouldAllBe(r => r.CultureName == "zh-Hans");
+
+        using (CultureHelper.Use("en", "en"))
+        {
+            await handler.HandleEventAsync(eto);
+        }
+
+        notifySink.Entries.TryDequeue(out var adminPreservedDelivery).ShouldBeTrue();
+        adminPreservedDelivery.Context.CultureName.ShouldBe("zh-Hans");
+        adminPreservedDelivery.Context.RenderedContent.ShouldBe("Culture P1S: 打印机上线 (Online) -> 打印机离线/关机 (Offline)");
+
+        // Explicit CultureName on UpsertDeviceNotificationRuleDto overrides ambient culture,
+        // while an invalid explicit CultureName is rejected by DTO validation
+        DeviceNotificationSettingsDto explicitCultureSaved;
+        using (CultureHelper.Use("zh-Hans", "zh-Hans"))
+        {
+            await Should.ThrowAsync<AbpValidationException>(() =>
+                _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+                {
+                    ConcurrencyStamp = adminSaved.ConcurrencyStamp,
+                    Rules = new List<UpsertDeviceNotificationRuleDto>
+                    {
+                        new()
+                        {
+                            TriggerState = PrinterNotificationTriggerState.Offline,
+                            ProviderName = "Console",
+                            IsEnabled = true,
+                            CultureName = "invalid_culture_$$$"
+                        }
+                    }
+                }));
+
+            explicitCultureSaved = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = adminSaved.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Offline,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        CultureName = "en"
+                    }
+                }
+            });
+
+            await _deviceAppService.SendTestNotificationAsync(dev.Id, new SendTestDeviceNotificationDto
+            {
+                TriggerState = PrinterNotificationTriggerState.Finish,
+                ProviderName = "Console"
+            });
+        }
+
+        explicitCultureSaved.Rules.Single().CultureName.ShouldBe("en");
+        notifySink.Entries.TryDequeue(out var testCultureDelivery).ShouldBeTrue();
+        testCultureDelivery.Context.IsTest.ShouldBeTrue();
+        testCultureDelivery.Context.CultureName.ShouldBe("zh-Hans");
+
+        // Invalid persisted CultureName should gracefully fall back without throwing
+        var deviceRepository = GetRequiredService<IDeviceRepository>();
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var entity = await deviceRepository.GetAsync(dev.Id, includeDetails: true);
+            entity.SetNotificationRules(
+                new[]
+                {
+                    new DeviceNotificationRuleSpec(
+                        PrinterNotificationTriggerState.Offline,
+                        "Console",
+                        true,
+                        null,
+                        null,
+                        "invalid_culture_$$$")
+                },
+                () => Guid.NewGuid());
+            await deviceRepository.UpdateAsync(entity, autoSave: true);
+        });
+
+        using (CultureHelper.Use("en", "en"))
+        {
+            await handler.HandleEventAsync(eto);
+        }
+
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var fallbackDelivery).ShouldBeTrue();
+        fallbackDelivery.Context.RenderedContent.ShouldNotBeNullOrWhiteSpace();
     }
 }

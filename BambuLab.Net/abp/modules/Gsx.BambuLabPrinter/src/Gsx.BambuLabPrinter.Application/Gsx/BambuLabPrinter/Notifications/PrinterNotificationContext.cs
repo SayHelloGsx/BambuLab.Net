@@ -27,6 +27,7 @@ public sealed class PrinterNotificationContext
     public IReadOnlyList<string> FaultCodes { get; init; } = Array.Empty<string>();
     public DateTime OccurredAtUtc { get; init; }
     public bool IsTest { get; init; }
+    public string? CultureName { get; init; }
     public string? CustomTemplate { get; init; }
     public string? RenderedContent { get; init; }
     public IReadOnlyDictionary<string, string> Parameters { get; init; } = new Dictionary<string, string>();

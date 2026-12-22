@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -294,19 +295,35 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         var device = await DeviceRepository.GetAsync(id, includeDetails: true, cancellationToken: ct);
         await AccessChecker.EnsureDeviceAccessAsync(device);
 
+        var currentCultureName = GetCurrentCultureName();
+        var isOwner = CurrentUser.Id.HasValue && CurrentUser.Id.Value == device.OwnerId;
+        var existingRules = device.NotificationRules ?? Array.Empty<DeviceNotificationRule>();
+        var fallbackOwnerCultureName = !isOwner
+            ? existingRules.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.CultureName))?.CultureName
+            : null;
+
         var specs = new List<DeviceNotificationRuleSpec>();
         foreach (var item in input.Rules ?? Enumerable.Empty<UpsertDeviceNotificationRuleDto>())
         {
             var provider = NotificationProviderResolver.GetRequired(item.ProviderName);
             var effectiveTemplate = provider.SupportsCustomContent ? item.CustomTemplate : null;
             var parametersJson = PrinterNotificationTemplateRenderer.SerializeParameters(item.Parameters);
+            var resolvedCultureName = ResolveRuleCultureNameForUpsert(
+                item.CultureName,
+                item.TriggerState,
+                provider.Name,
+                isOwner,
+                existingRules,
+                fallbackOwnerCultureName,
+                currentCultureName);
 
             specs.Add(new DeviceNotificationRuleSpec(
                 item.TriggerState,
                 provider.Name,
                 item.IsEnabled,
                 effectiveTemplate,
-                parametersJson));
+                parametersJson,
+                resolvedCultureName));
         }
 
         if (!string.Equals(device.ConcurrencyStamp, input.ConcurrencyStamp, StringComparison.Ordinal))
@@ -388,6 +405,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
             FaultCodes = sampleFaults,
             OccurredAtUtc = nowUtc,
             IsTest = true,
+            CultureName = GetCurrentCultureName(),
             CustomTemplate = provider.SupportsCustomContent ? input.CustomTemplate : null,
             RenderedContent = renderedContent,
             Parameters = input.Parameters != null
@@ -436,6 +454,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
                 ProviderName = r.ProviderName,
                 IsEnabled = r.IsEnabled,
                 CustomTemplate = r.CustomTemplate,
+                CultureName = r.CultureName,
                 Parameters = PrinterNotificationTemplateRenderer.DeserializeParameters(r.ParametersJson)
             })
             .ToList();
@@ -560,5 +579,49 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
             dto.NozzleTemperature = telemetry.NozzleTemp;
             dto.BedTemperature = telemetry.BedTemp;
         }
+    }
+
+    private static string? ResolveRuleCultureNameForUpsert(
+        string? explicitCultureName,
+        PrinterNotificationTriggerState triggerState,
+        string providerName,
+        bool isOwner,
+        ICollection<DeviceNotificationRule> existingRules,
+        string? fallbackOwnerCultureName,
+        string? currentCultureName)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitCultureName))
+        {
+            return CultureInfo.GetCultureInfo(explicitCultureName.Trim()).Name;
+        }
+
+        if (isOwner)
+        {
+            return currentCultureName;
+        }
+
+        var matchingExisting = existingRules.FirstOrDefault(r =>
+            r.TriggerState == triggerState &&
+            string.Equals(r.ProviderName, providerName, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(matchingExisting?.CultureName))
+        {
+            return matchingExisting.CultureName;
+        }
+
+        return !string.IsNullOrWhiteSpace(fallbackOwnerCultureName)
+            ? fallbackOwnerCultureName
+            : currentCultureName;
+    }
+
+    private static string? GetCurrentCultureName()
+    {
+        var uiCulture = CultureInfo.CurrentUICulture.Name;
+        if (!string.IsNullOrWhiteSpace(uiCulture))
+        {
+            return uiCulture;
+        }
+
+        var culture = CultureInfo.CurrentCulture.Name;
+        return string.IsNullOrWhiteSpace(culture) ? null : culture;
     }
 }

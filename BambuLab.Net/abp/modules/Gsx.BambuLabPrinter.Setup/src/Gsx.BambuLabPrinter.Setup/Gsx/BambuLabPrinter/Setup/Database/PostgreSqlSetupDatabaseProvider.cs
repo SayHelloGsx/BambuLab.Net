@@ -10,6 +10,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,11 +78,7 @@ public class PostgreSqlSetupDatabaseProvider : ISetupDatabaseProvider, ISingleto
         DbContext dbContext,
         CancellationToken cancellationToken = default)
     {
-        var migrations = dbContext.Database.GetMigrations().ToList();
-        var hasProviderSpecificMigrations = migrations.Count > 0 &&
-            !migrations.All(m => m.Contains("Sqlite", StringComparison.OrdinalIgnoreCase));
-
-        if (hasProviderSpecificMigrations)
+        if (HasPostgreSqlMigrations(dbContext))
         {
             await dbContext.Database.MigrateAsync(cancellationToken);
             return;
@@ -97,5 +94,28 @@ public class PostgreSqlSetupDatabaseProvider : ISetupDatabaseProvider, ISingleto
         {
             await creator.CreateTablesAsync(cancellationToken);
         }
+    }
+
+    public static bool HasPostgreSqlMigrations(DbContext dbContext)
+    {
+        var migrationsAssembly = dbContext.GetService<IMigrationsAssembly>();
+        if (migrationsAssembly.Migrations.Count == 0)
+        {
+            return false;
+        }
+
+        var snapshotProvider = migrationsAssembly.ModelSnapshot?.Model
+            .FindAnnotation("_Abp_DatabaseProvider")?.Value;
+        if (snapshotProvider is EfCoreDatabaseProvider provider)
+        {
+            return provider == EfCoreDatabaseProvider.PostgreSql;
+        }
+
+        var migrationIds = migrationsAssembly.Migrations.Keys;
+        return !migrationIds.Any(m => m.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)) &&
+               migrationIds.Any(m =>
+                   m.Contains("PostgreSql", StringComparison.OrdinalIgnoreCase) ||
+                   m.Contains("Postgres", StringComparison.OrdinalIgnoreCase) ||
+                   m.Contains("Npgsql", StringComparison.OrdinalIgnoreCase));
     }
 }

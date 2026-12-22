@@ -160,6 +160,15 @@ public class BambuLabPrinterSetupBridgeAndCliTests : AbpIntegratedTest<BambuLabP
         rootNode?["Database"]?["Provider"]?.GetValue<string>().ShouldBe("Sqlite");
         rootNode?["ConnectionStrings"]?["Default"]?.GetValue<string>().ShouldContain("newly_created.db");
 
+        // Verify PostgreSqlSetupDatabaseProvider does not misclassify non-PostgreSQL DbContext migrations.
+        using (var checkCtx = new BridgeIntegrationTestDbContext(
+                   new DbContextOptionsBuilder<BridgeIntegrationTestDbContext>()
+                       .UseSqlite(InMemoryConnection)
+                       .Options))
+        {
+            PostgreSqlSetupDatabaseProvider.HasPostgreSqlMigrations(checkCtx).ShouldBeFalse();
+        }
+
         // Verify connection string password masking helper never leaks Password/Pwd values.
         var masked = SetupIpcFraming.MaskConnectionStringSecrets(
             "Host=127.0.0.1;Database=app;Username=postgres;Password=MyTopSecretPassword!;Port=5432");

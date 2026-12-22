@@ -10,4 +10,5 @@ public sealed record DeviceNotificationRuleSpec(
     string ProviderName,
     bool IsEnabled,
     string? CustomTemplate,
-    string? ParametersJson);
+    string? ParametersJson,
+    string? CultureName = null);

@@ -143,14 +143,16 @@ public class PrinterNotificationEventHandler :
         DateTime occurredAtUtc)
     {
         List<DeviceNotificationRule> rules;
-        string? defaultLanguage;
+        string? defaultLanguage = null;
         using (_currentTenant.Change(tenantId))
         using (var uow = _unitOfWorkManager.Begin(requiresNew: true, isTransactional: false))
         {
             rules = await _deviceRepository.GetEnabledNotificationRulesAsync(deviceId, triggerState);
-            defaultLanguage = rules.Count > 0
-                ? await _settingProvider.GetOrNullAsync(LocalizationSettingNames.DefaultLanguage)
-                : null;
+            if (rules.Exists(r => !IsUsableCultureName(r.CultureName)))
+            {
+                defaultLanguage = await _settingProvider.GetOrNullAsync(LocalizationSettingNames.DefaultLanguage);
+            }
+
             await uow.CompleteAsync();
         }
 
@@ -160,9 +162,6 @@ public class PrinterNotificationEventHandler :
         }
 
         using var tenantScope = _currentTenant.Change(tenantId);
-        using var cultureScope = UseNotificationCulture(defaultLanguage);
-
-        var stateDisplayName = _templateRenderer.GetStateDisplayName(triggerState);
 
         foreach (var rule in rules)
         {
@@ -176,6 +175,9 @@ public class PrinterNotificationEventHandler :
                     rule.ProviderName);
                 continue;
             }
+
+            using var cultureScope = UseNotificationCulture(rule.CultureName, defaultLanguage);
+            var stateDisplayName = _templateRenderer.GetStateDisplayName(triggerState);
 
             string? renderedContent = null;
             if (provider.SupportsCustomContent)
@@ -211,6 +213,7 @@ public class PrinterNotificationEventHandler :
                 FaultCodes = faultCodes,
                 OccurredAtUtc = occurredAtUtc,
                 IsTest = false,
+                CultureName = GetEffectiveCultureName(),
                 CustomTemplate = provider.SupportsCustomContent ? rule.CustomTemplate : null,
                 RenderedContent = renderedContent,
                 Parameters = PrinterNotificationTemplateRenderer.DeserializeParameters(rule.ParametersJson)
@@ -267,8 +270,24 @@ public class PrinterNotificationEventHandler :
         }
     }
 
-    private IDisposable? UseNotificationCulture(string? defaultLanguage)
+    private IDisposable? UseNotificationCulture(string? ruleCultureName, string? defaultLanguage)
     {
+        if (!string.IsNullOrWhiteSpace(ruleCultureName))
+        {
+            var normalized = ruleCultureName.Trim();
+            try
+            {
+                return CultureHelper.Use(normalized, normalized);
+            }
+            catch (CultureNotFoundException ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Notification rule culture '{RuleCultureName}' is not a valid culture; falling back to default language.",
+                    ruleCultureName);
+            }
+        }
+
         var (culture, uiCulture) = ResolveNotificationCultureNames(defaultLanguage);
         if (string.IsNullOrWhiteSpace(culture))
         {
@@ -315,6 +334,36 @@ public class PrinterNotificationEventHandler :
         }
 
         return (null, null);
+    }
+
+    private static bool IsUsableCultureName(string? cultureName)
+    {
+        if (string.IsNullOrWhiteSpace(cultureName))
+        {
+            return false;
+        }
+
+        try
+        {
+            var culture = CultureInfo.GetCultureInfo(cultureName.Trim());
+            return !string.IsNullOrWhiteSpace(culture.Name);
+        }
+        catch (CultureNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private static string? GetEffectiveCultureName()
+    {
+        var uiCulture = CultureInfo.CurrentUICulture.Name;
+        if (!string.IsNullOrWhiteSpace(uiCulture))
+        {
+            return uiCulture;
+        }
+
+        var culture = CultureInfo.CurrentCulture.Name;
+        return string.IsNullOrWhiteSpace(culture) ? null : culture;
     }
 
     private static DateTime NormalizeUtc(DateTime dt) =>

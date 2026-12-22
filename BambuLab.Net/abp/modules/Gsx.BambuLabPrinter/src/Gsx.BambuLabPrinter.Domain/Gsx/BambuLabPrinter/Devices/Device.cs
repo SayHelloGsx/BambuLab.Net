@@ -172,7 +172,7 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
             if (existing != null)
             {
-                existing.Update(spec.IsEnabled, spec.CustomTemplate, spec.ParametersJson);
+                existing.Update(spec.IsEnabled, spec.CustomTemplate, spec.ParametersJson, spec.CultureName);
             }
             else
             {
@@ -183,7 +183,8 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     spec.ProviderName,
                     spec.IsEnabled,
                     spec.CustomTemplate,
-                    spec.ParametersJson));
+                    spec.ParametersJson,
+                    spec.CultureName));
             }
         }
     }

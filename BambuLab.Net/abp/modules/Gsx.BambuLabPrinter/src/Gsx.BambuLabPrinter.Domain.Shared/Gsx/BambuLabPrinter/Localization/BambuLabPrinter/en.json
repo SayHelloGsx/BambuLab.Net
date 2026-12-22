@@ -338,6 +338,7 @@
     "Notification:NotifySaved": "Printer notification rules saved.",
     "Notification:NotifyTestSent": "Test notification sent via {0}.",
     "Notification:RequiredParamMissing": "Please select at least one option.",
+    "Notification:InvalidCultureName": "Unsupported or invalid culture name: '{0}'.",
     "Notification:Provider:Console": "Console Output (Console)",
     "Notification:Provider:ConsoleDesc": "Prints formatted printer state notifications directly to the host standard console output (stdout).",
 
