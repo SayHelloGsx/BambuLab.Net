@@ -266,6 +266,6 @@ When modifying persisted entities or background notification workflows in `Gsx.B
 Defined in `.github/workflows/release.yml`, triggered automatically whenever a `v*` tag (e.g., `v0.2.0`) is pushed:
 1. **`main` Branch Ancestry Guard (`verify-tag`)**: Verifies via `git merge-base --is-ancestor` that the tagged commit belongs to `origin/main` (tags pushed on non-`main` branches are skipped cleanly).
 2. **Frontend Asset Bundle (`prepare-web-assets`)**: Restores `wwwroot/libs` once via `Volo.Abp.Cli` against official public registries.
-3. **6-Platform Native Self-Contained Matrix (`build-binaries`)**: Publishes and merges `Gsx.BambuLabPrinter.Web.Unified` + `gsx-setup` for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64`, and `osx-arm64`, running native CLI smoke tests.
+3. **6-Platform Self-Contained Matrix (`build-binaries`)**: Publishes and merges `Gsx.BambuLabPrinter.Web.Unified` + `gsx-setup` for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64`, and `osx-arm64` (`osx-*` cross-compiled on `ubuntu-latest` to avoid hosted macOS runner capacity bottlenecks), running native CLI smoke tests on host-matching runners (`win-x64` and `linux-x64`).
 4. **Multi-Arch GHCR Docker Push (`build-docker`)**: Cross-compiles `linux/amd64` and `linux/arm64` images using `$BUILDPLATFORM` and pushes to `ghcr.io/<owner>/<repo>` (`latest` tag is only updated on non-prerelease tags).
 5. **GitHub Release (`publish-release`)**: Publishes all platform archives together with `SHA256SUMS.txt` and deployment instructions.

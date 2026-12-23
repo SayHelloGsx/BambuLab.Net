@@ -162,13 +162,13 @@ jobs:
             ext: tar.gz
             smoke_test: false
           - rid: osx-x64
-            os: macos-latest
+            os: ubuntu-latest
             ext: tar.gz
             smoke_test: false
           - rid: osx-arm64
-            os: macos-latest
+            os: ubuntu-latest
             ext: tar.gz
-            smoke_test: true
+            smoke_test: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
