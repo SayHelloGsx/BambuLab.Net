@@ -242,7 +242,7 @@ jobs:
             $target = Join-Path ./staging/package $dirName
             if (Test-Path $target) { Remove-Item -Recurse -Force $target }
           }
-          Get-ChildItem -Path ./staging/package -Include *.db,*.db-shm,*.db-wal,*.sqlite* -Recurse | Remove-Item -Force
+          Get-ChildItem -Path ./staging/package -File -Include *.db,*.db-shm,*.db-wal,*.sqlite,*.sqlite-shm,*.sqlite-wal -Recurse | Remove-Item -Force
 
           $exeSuffix = if ($env:RID.StartsWith('win-')) { '.exe' } else { '' }
           $webExe = Join-Path ./staging/package "Gsx.BambuLabPrinter.Web.Unified$exeSuffix"

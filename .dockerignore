@@ -18,6 +18,8 @@
 **/*.sqlite
 **/*.sqlite-shm
 **/*.sqlite-wal
+!**/Gsx.BambuLabPrinter.Unified.Migrations.Sqlite
+!**/Gsx.BambuLabPrinter.Unified.Migrations.Sqlite/**
 **/*.user
 **/*.suo
 /BambuLab.Sdk/examples/**/appsettings.secrets.json

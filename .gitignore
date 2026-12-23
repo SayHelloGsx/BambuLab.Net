@@ -217,6 +217,7 @@ UpgradeLog*.htm
 *.db-shm
 *.db-wal
 *.sqlite
+!*.[Ss]qlite/
 *.sqlite-shm
 *.sqlite-wal
 
