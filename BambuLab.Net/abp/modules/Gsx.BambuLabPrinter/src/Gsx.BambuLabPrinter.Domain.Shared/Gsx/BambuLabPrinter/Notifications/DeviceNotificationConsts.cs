@@ -7,4 +7,6 @@ public static class DeviceNotificationConsts
     public const int MaxCustomTemplateLength = 2000;
     public const int MaxParametersJsonLength = 4096;
     public const int MaxCultureNameLength = 32;
+    public const int MaxActiveScheduleCronLength = 256;
+    public const int MaxTimeZoneIdLength = 64;
 }

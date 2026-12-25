@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Data;
+using Volo.Abp.Timing;
 
 namespace Gsx.BambuLabPrinter.Devices;
 
@@ -301,6 +302,10 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         var fallbackOwnerCultureName = !isOwner
             ? existingRules.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.CultureName))?.CultureName
             : null;
+        var fallbackOwnerTimeZoneId = !isOwner
+            ? existingRules.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.TimeZoneId))?.TimeZoneId
+            : null;
+        string? serverDefaultTimeZoneId = null;
 
         var specs = new List<DeviceNotificationRuleSpec>();
         foreach (var item in input.Rules ?? Enumerable.Empty<UpsertDeviceNotificationRuleDto>())
@@ -317,13 +322,29 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
                 fallbackOwnerCultureName,
                 currentCultureName);
 
+            string? resolvedTimeZoneId = null;
+            if (!string.IsNullOrWhiteSpace(item.ActiveScheduleCron))
+            {
+                serverDefaultTimeZoneId ??= await ResolveServerDefaultTimeZoneIdAsync();
+                resolvedTimeZoneId = ResolveRuleTimeZoneIdForUpsert(
+                    item.TimeZoneId,
+                    item.TriggerState,
+                    provider.Name,
+                    isOwner,
+                    existingRules,
+                    fallbackOwnerTimeZoneId,
+                    serverDefaultTimeZoneId);
+            }
+
             specs.Add(new DeviceNotificationRuleSpec(
                 item.TriggerState,
                 provider.Name,
                 item.IsEnabled,
                 effectiveTemplate,
                 parametersJson,
-                resolvedCultureName));
+                resolvedCultureName,
+                item.ActiveScheduleCron,
+                resolvedTimeZoneId));
         }
 
         if (!string.Equals(device.ConcurrencyStamp, input.ConcurrencyStamp, StringComparison.Ordinal))
@@ -455,6 +476,8 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
                 IsEnabled = r.IsEnabled,
                 CustomTemplate = r.CustomTemplate,
                 CultureName = r.CultureName,
+                ActiveScheduleCron = r.ActiveScheduleCron,
+                TimeZoneId = r.TimeZoneId,
                 Parameters = PrinterNotificationTemplateRenderer.DeserializeParameters(r.ParametersJson)
             })
             .ToList();
@@ -466,6 +489,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
             Serial = device.Serial,
             IsDeviceEnabled = device.IsEnabled,
             AutoConnect = device.AutoConnect,
+            ServerTimeZoneId = await ResolveServerDefaultTimeZoneIdAsync(),
             ConcurrencyStamp = device.ConcurrencyStamp,
             AvailableProviders = providers,
             AvailableStates = states,
@@ -611,6 +635,60 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         return !string.IsNullOrWhiteSpace(fallbackOwnerCultureName)
             ? fallbackOwnerCultureName
             : currentCultureName;
+    }
+
+    private async Task<string> ResolveServerDefaultTimeZoneIdAsync()
+    {
+        var configured = await SettingProvider.GetOrNullAsync(TimingSettingNames.TimeZone);
+        if (!string.IsNullOrWhiteSpace(configured) &&
+            NotificationScheduleCronHelper.IsValidTimeZoneId(configured, out var validConfigured))
+        {
+            return validConfigured;
+        }
+
+        var localTz = TimeZoneInfo.Local;
+        if (localTz.HasIanaId)
+        {
+            return localTz.Id;
+        }
+
+        if (TimeZoneInfo.TryConvertWindowsIdToIanaId(localTz.Id, out var ianaId) &&
+            !string.IsNullOrWhiteSpace(ianaId))
+        {
+            return ianaId;
+        }
+
+        return localTz.Id;
+    }
+
+    private static string? ResolveRuleTimeZoneIdForUpsert(
+        string? explicitTimeZoneId,
+        PrinterNotificationTriggerState triggerState,
+        string providerName,
+        bool isOwner,
+        ICollection<DeviceNotificationRule> existingRules,
+        string? fallbackOwnerTimeZoneId,
+        string serverDefaultTimeZoneId)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitTimeZoneId))
+        {
+            return explicitTimeZoneId.Trim();
+        }
+
+        var matchingExisting = existingRules.FirstOrDefault(r =>
+            r.TriggerState == triggerState &&
+            string.Equals(r.ProviderName, providerName, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(matchingExisting?.TimeZoneId))
+        {
+            return matchingExisting.TimeZoneId;
+        }
+
+        if (!isOwner && !string.IsNullOrWhiteSpace(fallbackOwnerTimeZoneId))
+        {
+            return fallbackOwnerTimeZoneId;
+        }
+
+        return serverDefaultTimeZoneId;
     }
 
     private static string? GetCurrentCultureName()

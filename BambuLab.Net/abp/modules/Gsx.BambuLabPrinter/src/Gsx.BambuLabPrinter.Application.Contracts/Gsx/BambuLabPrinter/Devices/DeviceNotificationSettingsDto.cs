@@ -13,6 +13,7 @@ public class DeviceNotificationSettingsDto : IHasConcurrencyStamp
     public string Serial { get; set; } = string.Empty;
     public bool IsDeviceEnabled { get; set; }
     public bool AutoConnect { get; set; }
+    public string ServerTimeZoneId { get; set; } = string.Empty;
     public string ConcurrencyStamp { get; set; } = string.Empty;
 
     public List<NotificationProviderDto> AvailableProviders { get; set; } = new();

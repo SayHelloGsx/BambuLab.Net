@@ -749,4 +749,228 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         notifySink.Entries.TryDequeue(out var fallbackDelivery).ShouldBeTrue();
         fallbackDelivery.Context.RenderedContent.ShouldNotBeNullOrWhiteSpace();
     }
+
+    [Fact]
+    public async Task PrinterNotifications_Enforces_PerProvider_ScheduleCron_TimeZone_And_AllDay_Default()
+    {
+        var notifySink = GetRequiredService<CapturedPrinterNotificationSink>();
+        notifySink.Clear();
+
+        var dev = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "01P00A39188822",
+            Name = "Schedule P1S",
+            ModelName = "C12",
+            ProductName = "P1S",
+            IpAddress = "192.168.1.182",
+            AccessCode = "22334455",
+            AutoConnect = false
+        });
+
+        var initial = await _deviceAppService.GetNotificationSettingsAsync(dev.Id);
+        initial.ServerTimeZoneId.ShouldNotBeNullOrWhiteSpace();
+
+        // 1. DTO validation rejects malformed Cron or invalid TimeZoneId
+        await Should.ThrowAsync<AbpValidationException>(() =>
+            _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = initial.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Finish,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        ActiveScheduleCron = "invalid cron",
+                        TimeZoneId = "Asia/Shanghai"
+                    }
+                }
+            }));
+
+        await Should.ThrowAsync<AbpValidationException>(() =>
+            _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = initial.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.Finish,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        ActiveScheduleCron = "* 8-21 * * *",
+                        TimeZoneId = "Invalid/Timezone_999"
+                    }
+                }
+            }));
+
+        // 2. Save multi-clause daily window Cron (08:30-22:15 in Asia/Shanghai) on Console,
+        // custom weekday overnight Cron (* 22-23,0-7 * * 1-5 in Asia/Shanghai) on FixedBuzz,
+        // and all-day default on HmsFault
+        NotificationScheduleCronHelper.TryBuildDailyWindowCron("08:30", "22:15", out var dayWindowCron).ShouldBeTrue();
+
+        var saved = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+        {
+            ConcurrencyStamp = initial.ConcurrencyStamp,
+            Rules = new List<UpsertDeviceNotificationRuleDto>
+            {
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Finish,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    ActiveScheduleCron = dayWindowCron,
+                    TimeZoneId = "Asia/Shanghai",
+                    CustomTemplate = "DAYTIME {DeviceName} DONE AT {Time}"
+                },
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Finish,
+                    ProviderName = "FixedBuzz",
+                    IsEnabled = true,
+                    ActiveScheduleCron = "* 22-23,0-7 * * 1-5",
+                    TimeZoneId = "Asia/Shanghai"
+                },
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.HmsFault,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    CustomTemplate = "ALLDAY HMS {DeviceName}"
+                }
+            }
+        });
+
+        var consoleFinishRule = saved.Rules.Single(r => r.TriggerState == PrinterNotificationTriggerState.Finish && r.ProviderName == "Console");
+        consoleFinishRule.ActiveScheduleCron.ShouldBe("30-59 8 * * *; * 9-21 * * *; 0-14 22 * * *");
+        consoleFinishRule.TimeZoneId.ShouldBe("Asia/Shanghai");
+
+        var buzzFinishRule = saved.Rules.Single(r => r.TriggerState == PrinterNotificationTriggerState.Finish && r.ProviderName == "FixedBuzz");
+        buzzFinishRule.ActiveScheduleCron.ShouldBe("* 22-23,0-7 * * 1-5");
+        buzzFinishRule.TimeZoneId.ShouldBe("Asia/Shanghai");
+
+        var hmsAllDayRule = saved.Rules.Single(r => r.TriggerState == PrinterNotificationTriggerState.HmsFault);
+        hmsAllDayRule.ActiveScheduleCron.ShouldBeNull();
+        hmsAllDayRule.TimeZoneId.ShouldBeNull();
+
+        var handler = GetRequiredService<PrinterNotificationEventHandler>();
+
+        // 3. Friday 2026-12-25 02:30:00 UTC == Friday 10:30:00 Asia/Shanghai (UTC+8)
+        // -> matches Console (08:30-22:15 Asia/Shanghai), skips FixedBuzz
+        await handler.HandleEventAsync(new PrinterStatusChangedEto
+        {
+            DeviceId = dev.Id,
+            TenantId = null,
+            OwnerId = BambuLabPrinterTestConsts.UserAId,
+            Serial = dev.Serial,
+            DeviceName = dev.Name,
+            PreviousGcodeState = nameof(GcodeStateEnum.RUNNING),
+            CurrentGcodeState = nameof(GcodeStateEnum.FINISH),
+            CurrentStage = nameof(PrintStatusEnum.IDLE),
+            FileName = "day_job.3mf",
+            ProgressPercent = 100,
+            OccurredAtUtc = new DateTime(2026, 12, 25, 2, 30, 0, DateTimeKind.Utc)
+        });
+
+        var dayDeliveries = notifySink.Entries.ToArray();
+        dayDeliveries.Length.ShouldBe(1);
+        dayDeliveries[0].ProviderName.ShouldBe("Console");
+        dayDeliveries[0].Context.RenderedContent.ShouldBe("DAYTIME Schedule P1S DONE AT 2026-12-25 10:30:00");
+        notifySink.Clear();
+
+        // 4. Friday 2026-12-25 15:30:00 UTC == Friday 23:30:00 Asia/Shanghai (weekday 5)
+        // -> matches FixedBuzz (* 22-23,0-7 * * 1-5), skips Console
+        await handler.HandleEventAsync(new PrinterStatusChangedEto
+        {
+            DeviceId = dev.Id,
+            TenantId = null,
+            OwnerId = BambuLabPrinterTestConsts.UserAId,
+            Serial = dev.Serial,
+            DeviceName = dev.Name,
+            PreviousGcodeState = nameof(GcodeStateEnum.RUNNING),
+            CurrentGcodeState = nameof(GcodeStateEnum.FINISH),
+            CurrentStage = nameof(PrintStatusEnum.IDLE),
+            FileName = "night_job.3mf",
+            ProgressPercent = 100,
+            OccurredAtUtc = new DateTime(2026, 12, 25, 15, 30, 0, DateTimeKind.Utc)
+        });
+
+        var nightDeliveries = notifySink.Entries.ToArray();
+        nightDeliveries.Length.ShouldBe(1);
+        nightDeliveries[0].ProviderName.ShouldBe("FixedBuzz");
+        notifySink.Clear();
+
+        // 5. Friday 2026-12-25 18:15:00 UTC == Saturday 2026-12-26 02:15:00 Asia/Shanghai (Saturday = 6, outside 1-5!)
+        // -> neither Finish rule matches, while all-day HmsFault Console dispatches
+        await handler.HandleEventAsync(new PrinterStatusChangedEto
+        {
+            DeviceId = dev.Id,
+            TenantId = null,
+            OwnerId = BambuLabPrinterTestConsts.UserAId,
+            Serial = dev.Serial,
+            DeviceName = dev.Name,
+            PreviousGcodeState = nameof(GcodeStateEnum.RUNNING),
+            CurrentGcodeState = nameof(GcodeStateEnum.FINISH),
+            CurrentStage = nameof(PrintStatusEnum.IDLE),
+            FileName = "sat_dawn_job.3mf",
+            ProgressPercent = 100,
+            OccurredAtUtc = new DateTime(2026, 12, 25, 18, 15, 0, DateTimeKind.Utc)
+        });
+        await handler.HandleEventAsync(new PrinterHmsFaultEto
+        {
+            DeviceId = dev.Id,
+            TenantId = null,
+            OwnerId = BambuLabPrinterTestConsts.UserAId,
+            Serial = dev.Serial,
+            DeviceName = dev.Name,
+            FaultCodes = new List<string> { "HMS_0700_0100_0001_0001" },
+            OccurredAtUtc = new DateTime(2026, 12, 25, 18, 15, 0, DateTimeKind.Utc)
+        });
+
+        var satDawnDeliveries = notifySink.Entries.ToArray();
+        satDawnDeliveries.Length.ShouldBe(1);
+        satDawnDeliveries[0].ProviderName.ShouldBe("Console");
+        satDawnDeliveries[0].Context.TriggerState.ShouldBe(PrinterNotificationTriggerState.HmsFault);
+        notifySink.Clear();
+
+        // 6. Resetting Console Finish rule back to All-Day (null) clears ActiveScheduleCron & TimeZoneId and restores 24h delivery
+        var resetToAllDay = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+        {
+            ConcurrencyStamp = saved.ConcurrencyStamp,
+            Rules = new List<UpsertDeviceNotificationRuleDto>
+            {
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.Finish,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    ActiveScheduleCron = null,
+                    TimeZoneId = null,
+                    CustomTemplate = "ALLDAY {DeviceName} DONE"
+                }
+            }
+        });
+
+        resetToAllDay.Rules.Single().ActiveScheduleCron.ShouldBeNull();
+        resetToAllDay.Rules.Single().TimeZoneId.ShouldBeNull();
+
+        await handler.HandleEventAsync(new PrinterStatusChangedEto
+        {
+            DeviceId = dev.Id,
+            TenantId = null,
+            OwnerId = BambuLabPrinterTestConsts.UserAId,
+            Serial = dev.Serial,
+            DeviceName = dev.Name,
+            PreviousGcodeState = nameof(GcodeStateEnum.RUNNING),
+            CurrentGcodeState = nameof(GcodeStateEnum.FINISH),
+            CurrentStage = nameof(PrintStatusEnum.IDLE),
+            OccurredAtUtc = new DateTime(2026, 12, 25, 15, 30, 0, DateTimeKind.Utc)
+        });
+
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var restoredDelivery).ShouldBeTrue();
+        restoredDelivery.ProviderName.ShouldBe("Console");
+        restoredDelivery.Context.RenderedContent.ShouldBe("ALLDAY Schedule P1S DONE");
+    }
 }

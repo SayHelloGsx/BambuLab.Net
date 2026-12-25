@@ -66,13 +66,20 @@ public class PrinterNotificationTemplateRenderer : ITransientDependency
         string? fileName,
         int? progressPercent,
         IReadOnlyList<string>? faultCodes,
-        DateTime occurredAtUtc)
+        DateTime occurredAtUtc,
+        TimeZoneInfo? timeZone = null)
     {
         var template = string.IsNullOrWhiteSpace(customTemplate)
             ? GetDefaultTemplate(triggerState)
             : customTemplate.Trim();
 
-        var localTimeText = occurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+        var utc = occurredAtUtc.Kind == DateTimeKind.Local
+            ? occurredAtUtc.ToUniversalTime()
+            : DateTime.SpecifyKind(occurredAtUtc, DateTimeKind.Utc);
+        var localTime = timeZone != null
+            ? TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone)
+            : utc.ToLocalTime();
+        var localTimeText = localTime.ToString("yyyy-MM-dd HH:mm:ss");
         var progressText = progressPercent.HasValue ? $"{progressPercent.Value}%" : "-";
         var fileText = string.IsNullOrWhiteSpace(fileName) ? "-" : fileName!;
         var prevText = LocalizeStateOrFallback(previousState, "-");

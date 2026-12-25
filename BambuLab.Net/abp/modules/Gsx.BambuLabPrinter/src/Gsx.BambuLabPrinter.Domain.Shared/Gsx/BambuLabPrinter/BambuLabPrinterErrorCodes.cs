@@ -24,5 +24,7 @@ public static class BambuLabPrinterErrorCodes
         public const string CloudAccountRequired = $"{Prefix}:0005";
         public const string WriteControlRejected = $"{Prefix}:0006";
         public const string UnknownNotificationProvider = $"{Prefix}:0007";
+        public const string InvalidNotificationScheduleCron = $"{Prefix}:0008";
+        public const string InvalidNotificationTimeZone = $"{Prefix}:0009";
     }
 }

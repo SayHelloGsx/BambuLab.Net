@@ -11,4 +11,6 @@ public sealed record DeviceNotificationRuleSpec(
     bool IsEnabled,
     string? CustomTemplate,
     string? ParametersJson,
-    string? CultureName = null);
+    string? CultureName = null,
+    string? ActiveScheduleCron = null,
+    string? TimeZoneId = null);

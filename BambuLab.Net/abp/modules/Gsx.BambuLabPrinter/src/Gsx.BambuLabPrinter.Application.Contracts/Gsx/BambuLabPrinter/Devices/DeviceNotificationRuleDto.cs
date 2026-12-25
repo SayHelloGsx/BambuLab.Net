@@ -14,5 +14,7 @@ public class DeviceNotificationRuleDto
     public bool IsEnabled { get; set; }
     public string? CustomTemplate { get; set; }
     public string? CultureName { get; set; }
+    public string? ActiveScheduleCron { get; set; }
+    public string? TimeZoneId { get; set; }
     public Dictionary<string, string> Parameters { get; set; } = new();
 }

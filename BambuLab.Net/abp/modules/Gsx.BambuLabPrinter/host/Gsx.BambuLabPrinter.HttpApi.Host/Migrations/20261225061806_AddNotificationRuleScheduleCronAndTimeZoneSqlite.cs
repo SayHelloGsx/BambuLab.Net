@@ -1,0 +1,39 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace Gsx.BambuLabPrinter.Migrations;
+
+/// <inheritdoc />
+public partial class _20261225061806_AddNotificationRuleScheduleCronAndTimeZoneSqlite : Migration
+{
+    /// <inheritdoc />
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.AddColumn<string>(
+            name: "ActiveScheduleCron",
+            table: "BambuLabPrinterDeviceNotificationRules",
+            type: "TEXT",
+            maxLength: 256,
+            nullable: true);
+
+        migrationBuilder.AddColumn<string>(
+            name: "TimeZoneId",
+            table: "BambuLabPrinterDeviceNotificationRules",
+            type: "TEXT",
+            maxLength: 64,
+            nullable: true);
+    }
+
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.DropColumn(
+            name: "ActiveScheduleCron",
+            table: "BambuLabPrinterDeviceNotificationRules");
+
+        migrationBuilder.DropColumn(
+            name: "TimeZoneId",
+            table: "BambuLabPrinterDeviceNotificationRules");
+    }
+}

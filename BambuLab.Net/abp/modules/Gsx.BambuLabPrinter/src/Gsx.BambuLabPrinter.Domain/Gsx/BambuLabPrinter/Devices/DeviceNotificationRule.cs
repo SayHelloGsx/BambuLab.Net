@@ -14,6 +14,10 @@ public class DeviceNotificationRule : Entity<Guid>
     public virtual string? CustomTemplate { get; protected set; }
     public virtual string? ParametersJson { get; protected set; }
     public virtual string? CultureName { get; protected set; }
+    public virtual string? ActiveScheduleCron { get; protected set; }
+    public virtual string? TimeZoneId { get; protected set; }
+
+    public virtual bool IsAllDay => string.IsNullOrWhiteSpace(ActiveScheduleCron);
 
     protected DeviceNotificationRule()
     {
@@ -27,7 +31,9 @@ public class DeviceNotificationRule : Entity<Guid>
         bool isEnabled,
         string? customTemplate,
         string? parametersJson,
-        string? cultureName = null)
+        string? cultureName = null,
+        string? activeScheduleCron = null,
+        string? timeZoneId = null)
         : base(id)
     {
         DeviceId = deviceId;
@@ -36,14 +42,16 @@ public class DeviceNotificationRule : Entity<Guid>
             providerName?.Trim(),
             nameof(providerName),
             DeviceNotificationConsts.MaxProviderNameLength);
-        Update(isEnabled, customTemplate, parametersJson, cultureName);
+        Update(isEnabled, customTemplate, parametersJson, cultureName, activeScheduleCron, timeZoneId);
     }
 
     internal void Update(
         bool isEnabled,
         string? customTemplate,
         string? parametersJson,
-        string? cultureName = null)
+        string? cultureName = null,
+        string? activeScheduleCron = null,
+        string? timeZoneId = null)
     {
         IsEnabled = isEnabled;
         CustomTemplate = string.IsNullOrWhiteSpace(customTemplate)
@@ -55,5 +63,46 @@ public class DeviceNotificationRule : Entity<Guid>
         CultureName = string.IsNullOrWhiteSpace(cultureName)
             ? null
             : Check.Length(cultureName.Trim(), nameof(cultureName), DeviceNotificationConsts.MaxCultureNameLength);
+        SetActiveSchedule(activeScheduleCron, timeZoneId);
+    }
+
+    public virtual void SetActiveSchedule(string? activeScheduleCron, string? timeZoneId)
+    {
+        if (string.IsNullOrWhiteSpace(activeScheduleCron))
+        {
+            ActiveScheduleCron = null;
+            TimeZoneId = null;
+            return;
+        }
+
+        if (!NotificationScheduleCronHelper.TryParseSchedule(activeScheduleCron, out _, out var normalizedCron))
+        {
+            throw new BusinessException(BambuLabPrinterErrorCodes.Devices.InvalidNotificationScheduleCron);
+        }
+
+        string? resolvedTimeZone = null;
+        if (!string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            if (!NotificationScheduleCronHelper.IsValidTimeZoneId(timeZoneId, out var normalizedTz))
+            {
+                throw new BusinessException(BambuLabPrinterErrorCodes.Devices.InvalidNotificationTimeZone)
+                    .WithData("TimeZoneId", timeZoneId.Trim());
+            }
+
+            resolvedTimeZone = Check.Length(normalizedTz, nameof(timeZoneId), DeviceNotificationConsts.MaxTimeZoneIdLength);
+        }
+
+        ActiveScheduleCron = Check.Length(normalizedCron, nameof(activeScheduleCron), DeviceNotificationConsts.MaxActiveScheduleCronLength);
+        TimeZoneId = resolvedTimeZone;
+    }
+
+    public virtual bool IsActiveAt(DateTime localDateTime)
+    {
+        if (string.IsNullOrWhiteSpace(ActiveScheduleCron))
+        {
+            return true;
+        }
+
+        return NotificationScheduleCronHelper.IsMatch(ActiveScheduleCron, localDateTime);
     }
 }

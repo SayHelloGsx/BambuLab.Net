@@ -172,7 +172,13 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
             if (existing != null)
             {
-                existing.Update(spec.IsEnabled, spec.CustomTemplate, spec.ParametersJson, spec.CultureName);
+                existing.Update(
+                    spec.IsEnabled,
+                    spec.CustomTemplate,
+                    spec.ParametersJson,
+                    spec.CultureName,
+                    spec.ActiveScheduleCron,
+                    spec.TimeZoneId);
             }
             else
             {
@@ -184,7 +190,9 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     spec.IsEnabled,
                     spec.CustomTemplate,
                     spec.ParametersJson,
-                    spec.CultureName));
+                    spec.CultureName,
+                    spec.ActiveScheduleCron,
+                    spec.TimeZoneId));
             }
         }
     }

@@ -12,6 +12,7 @@ using Volo.Abp.EventBus.Distributed;
 using Volo.Abp.Localization;
 using Volo.Abp.MultiTenancy;
 using Volo.Abp.Settings;
+using Volo.Abp.Timing;
 using Volo.Abp.Uow;
 
 namespace Gsx.BambuLabPrinter.Notifications;
@@ -144,6 +145,7 @@ public class PrinterNotificationEventHandler :
     {
         List<DeviceNotificationRule> rules;
         string? defaultLanguage = null;
+        string? configuredTimeZone = null;
         using (_currentTenant.Change(tenantId))
         using (var uow = _unitOfWorkManager.Begin(requiresNew: true, isTransactional: false))
         {
@@ -151,6 +153,11 @@ public class PrinterNotificationEventHandler :
             if (rules.Exists(r => !IsUsableCultureName(r.CultureName)))
             {
                 defaultLanguage = await _settingProvider.GetOrNullAsync(LocalizationSettingNames.DefaultLanguage);
+            }
+
+            if (rules.Exists(r => !r.IsAllDay && string.IsNullOrWhiteSpace(r.TimeZoneId)))
+            {
+                configuredTimeZone = await _settingProvider.GetOrNullAsync(TimingSettingNames.TimeZone);
             }
 
             await uow.CompleteAsync();
@@ -165,6 +172,21 @@ public class PrinterNotificationEventHandler :
 
         foreach (var rule in rules)
         {
+            var effectiveTimeZone = ResolveRuleTimeZone(rule.TimeZoneId, configuredTimeZone);
+            var ruleLocalTime = ConvertUtcToTimeZone(occurredAtUtc, effectiveTimeZone);
+            if (!rule.IsActiveAt(ruleLocalTime))
+            {
+                _logger.LogDebug(
+                    "Skipping printer notification rule {RuleId} ({ProviderName}) on device {DeviceId}: event time {LocalTime} ({TimeZoneId}) does not match active schedule Cron '{ActiveScheduleCron}'.",
+                    rule.Id,
+                    rule.ProviderName,
+                    deviceId,
+                    ruleLocalTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                    effectiveTimeZone.Id,
+                    rule.ActiveScheduleCron);
+                continue;
+            }
+
             var provider = _providerResolver.Find(rule.ProviderName);
             if (provider == null)
             {
@@ -193,7 +215,8 @@ public class PrinterNotificationEventHandler :
                     fileName,
                     progressPercent,
                     faultCodes,
-                    occurredAtUtc);
+                    occurredAtUtc,
+                    !string.IsNullOrWhiteSpace(rule.TimeZoneId) ? effectiveTimeZone : null);
             }
 
             var context = new PrinterNotificationContext
@@ -364,6 +387,43 @@ public class PrinterNotificationEventHandler :
 
         var culture = CultureInfo.CurrentCulture.Name;
         return string.IsNullOrWhiteSpace(culture) ? null : culture;
+    }
+
+    private TimeZoneInfo ResolveRuleTimeZone(string? ruleTimeZoneId, string? configuredTimeZone)
+    {
+        if (!string.IsNullOrWhiteSpace(ruleTimeZoneId))
+        {
+            var tzId = ruleTimeZoneId.Trim();
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(tzId, out var ruleTz))
+            {
+                return ruleTz;
+            }
+
+            _logger.LogWarning(
+                "Notification rule timezone '{RuleTimeZoneId}' could not be resolved; falling back to default timezone.",
+                ruleTimeZoneId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(configuredTimeZone))
+        {
+            var tzId = configuredTimeZone.Trim();
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(tzId, out var configuredTz))
+            {
+                return configuredTz;
+            }
+
+            _logger.LogWarning(
+                "Configured timezone '{ConfiguredTimeZone}' could not be resolved; falling back to host local timezone.",
+                configuredTimeZone);
+        }
+
+        return TimeZoneInfo.Local;
+    }
+
+    private static DateTime ConvertUtcToTimeZone(DateTime occurredAtUtc, TimeZoneInfo timeZone)
+    {
+        var utc = NormalizeUtc(occurredAtUtc);
+        return TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone);
     }
 
     private static DateTime NormalizeUtc(DateTime dt) =>
