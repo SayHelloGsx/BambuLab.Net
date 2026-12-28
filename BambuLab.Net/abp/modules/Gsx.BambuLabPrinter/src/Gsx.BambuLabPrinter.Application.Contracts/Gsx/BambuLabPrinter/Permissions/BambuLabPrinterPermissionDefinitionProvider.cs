@@ -25,6 +25,8 @@ public class BambuLabPrinterPermissionDefinitionProvider : PermissionDefinitionP
         devices.AddChild(BambuLabPrinterPermissions.Devices.ManageFiles, L("Permission:Devices.ManageFiles"));
         devices.AddChild(BambuLabPrinterPermissions.Devices.ViewCamera, L("Permission:Devices.ViewCamera"));
         devices.AddChild(BambuLabPrinterPermissions.Devices.ManageAll, L("Permission:Devices.ManageAll"));
+
+        group.AddPermission(BambuLabPrinterPermissions.Settings.Default, L("Permission:Settings"));
     }
 
     private static LocalizableString L(string name)

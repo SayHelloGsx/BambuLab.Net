@@ -4,6 +4,7 @@
     "Menu:BambuLabPrinter": "Bambu Lab Fleet",
     "Menu:BambuLabAccounts": "Cloud Accounts",
     "Menu:Devices": "3D Printers",
+    "Menu:BambuLabPrinterSettings": "Bambu Lab Printer",
 
     "Permission:BambuLabPrinter": "Bambu Lab Printer Management",
     "Permission:Accounts": "Cloud Accounts",
@@ -19,6 +20,7 @@
     "Permission:Devices.ManageFiles": "Manage SD card print files",
     "Permission:Devices.ViewCamera": "View chamber camera",
     "Permission:Devices.ManageAll": "Manage and control all printers in tenant",
+    "Permission:Settings": "Manage Bambu Lab global settings",
 
     "BambuLabPrinter:Account:0001": "Bambu Lab account '{Account}' already exists.",
     "BambuLabPrinter:Account:0002": "Unsupported Bambu Cloud region '{CloudType}'.",
@@ -382,6 +384,14 @@
     "Notification:DefaultTemplate:Idle": "[{DeviceName}] Printer is now IDLE (Previous: {PreviousState})",
     "Notification:DefaultTemplate:Online": "[{DeviceName}] ({Serial}) is now online ({Time})",
     "Notification:DefaultTemplate:Offline": "[{DeviceName}] ({Serial}) went offline or powered off ({Time})",
-    "Notification:DefaultTemplate:HmsFault": "[{DeviceName}] HMS fault alert: {Faults} ({Time})"
+    "Notification:DefaultTemplate:HmsFault": "[{DeviceName}] HMS fault alert: {Faults} ({Time})",
+
+    "DisplayName:BambuLabPrinter.AutoTurnOffLedAfterFinish": "Auto turn off chamber LED after print job ends",
+    "Description:BambuLabPrinter.AutoTurnOffLedAfterFinish": "When enabled, automatically turns off the chamber LED light after the configured delay whenever any connected printer finishes (FINISH) or fails/stops (FAILED) a print job. Automatically cancelled if a new job starts during the countdown.",
+    "DisplayName:BambuLabPrinter.AutoTurnOffLedDelayMinutes": "Turn-off delay after job ends (minutes)",
+    "Description:BambuLabPrinter.AutoTurnOffLedDelayMinutes": "0 to 1440 minutes (set to 0 to turn off the chamber LED light immediately when a print job ends).",
+    "Settings:ChamberLightSectionTitle": "Chamber LED Auto-Off Automation",
+    "Settings:ChamberLightSectionDesc": "Applies globally to all connected Bambu Lab 3D printers. Enable persistent AutoConnect on printers so background job completion events are captured reliably.",
+    "Settings:MinutesSuffix": "minutes"
   }
 }

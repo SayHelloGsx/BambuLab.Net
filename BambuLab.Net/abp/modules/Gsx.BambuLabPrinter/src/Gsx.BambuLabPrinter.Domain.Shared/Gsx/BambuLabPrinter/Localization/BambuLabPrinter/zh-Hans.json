@@ -4,6 +4,7 @@
     "Menu:BambuLabPrinter": "拓竹 3D 打印中心",
     "Menu:BambuLabAccounts": "拓竹云账号",
     "Menu:Devices": "打印机设备",
+    "Menu:BambuLabPrinterSettings": "拓竹 3D 打印",
 
     "Permission:BambuLabPrinter": "拓竹打印机管理",
     "Permission:Accounts": "云账号管理",
@@ -19,6 +20,7 @@
     "Permission:Devices.ManageFiles": "管理 SD 卡切片文件",
     "Permission:Devices.ViewCamera": "查看腔体相机",
     "Permission:Devices.ManageAll": "管理与操控租户内全部打印机",
+    "Permission:Settings": "管理拓竹打印机全局设置",
 
     "BambuLabPrinter:Account:0001": "拓竹账号 {Account} 已存在。",
     "BambuLabPrinter:Account:0002": "不支持的云区域类型：{CloudType}。",
@@ -382,6 +384,14 @@
     "Notification:DefaultTemplate:Idle": "[{DeviceName}] 已切换为空闲待机状态（上一状态：{PreviousState}）",
     "Notification:DefaultTemplate:Online": "[{DeviceName}] ({Serial}) 已上线连接（{Time}）",
     "Notification:DefaultTemplate:Offline": "[{DeviceName}] ({Serial}) 已离线或关机（{Time}）",
-    "Notification:DefaultTemplate:HmsFault": "[{DeviceName}] 触发 HMS 故障告警：{Faults}（时间：{Time}）"
+    "Notification:DefaultTemplate:HmsFault": "[{DeviceName}] 触发 HMS 故障告警：{Faults}（时间：{Time}）",
+
+    "DisplayName:BambuLabPrinter.AutoTurnOffLedAfterFinish": "任务结束后自动关闭腔体 LED 灯",
+    "Description:BambuLabPrinter.AutoTurnOffLedAfterFinish": "开启后，当任意保持连接的打印机任务结束（正常完成 FINISH 或失败/中止 FAILED）时，将在设定分钟数后自动关闭腔体 LED 灯；若等待期间开始新打印任务则自动取消关灯。",
+    "DisplayName:BambuLabPrinter.AutoTurnOffLedDelayMinutes": "结束后延迟关灯时间（分钟）",
+    "Description:BambuLabPrinter.AutoTurnOffLedDelayMinutes": "支持 0 ~ 1440 分钟（设为 0 表示任务结束后立即关闭腔体 LED 灯）。",
+    "Settings:ChamberLightSectionTitle": "腔体 LED 灯光节能自动化",
+    "Settings:ChamberLightSectionDesc": "对所有已连接的拓竹 3D 打印机统一生效。建议为需要后台自动关灯的设备开启“后台常驻连接 (AutoConnect)”，以确保实时捕获任务结束事件。",
+    "Settings:MinutesSuffix": "分钟"
   }
 }

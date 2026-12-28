@@ -47,6 +47,12 @@ public class ClaimAwareTestPermissionChecker : IPermissionChecker
             return Task.FromResult(false);
         }
 
+        if (name.EndsWith(".Settings", StringComparison.Ordinal) &&
+            claimsPrincipal.HasClaim("TestDenySettings", "true"))
+        {
+            return Task.FromResult(false);
+        }
+
         return Task.FromResult(true);
     }
 

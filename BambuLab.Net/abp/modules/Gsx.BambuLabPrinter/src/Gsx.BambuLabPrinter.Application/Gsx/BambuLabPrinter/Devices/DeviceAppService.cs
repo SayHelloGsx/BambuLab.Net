@@ -38,6 +38,9 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
     protected PrinterNotificationTemplateRenderer NotificationTemplateRenderer =>
         LazyServiceProvider.LazyGetRequiredService<PrinterNotificationTemplateRenderer>();
 
+    protected IPrinterLedAutoOffScheduler LedAutoOffScheduler =>
+        LazyServiceProvider.LazyGetRequiredService<IPrinterLedAutoOffScheduler>();
+
     private static readonly PrinterNotificationTriggerState[] OrderedTriggerStates =
     {
         PrinterNotificationTriggerState.Prepare,
@@ -216,6 +219,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
 
         if (!device.IsEnabled)
         {
+            LedAutoOffScheduler.CancelDevicePending(device.TenantId, device.Id);
             await SessionManager.DisconnectDeviceAsync(device.TenantId, device.Id, ct);
         }
 
@@ -505,6 +509,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         var device = await DeviceRepository.GetAsync(id, cancellationToken: ct);
         await AccessChecker.EnsureDeviceAccessAsync(device);
 
+        LedAutoOffScheduler.CancelDevicePending(device.TenantId, device.Id);
         await SessionManager.DisconnectDeviceAsync(device.TenantId, device.Id, ct);
         await DeviceRepository.DeleteAsync(device, cancellationToken: ct);
     }

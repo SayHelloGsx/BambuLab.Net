@@ -17,7 +17,12 @@ public static class BambuLabPrinterTestConsts
     public static readonly Guid Tenant1Id = Guid.Parse("11111111-2222-3333-4444-555555555555");
     public static readonly Guid Tenant2Id = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
 
-    public static ClaimsPrincipal CreatePrincipal(Guid userId, string userName, bool manageAll = false, bool denyControl = false)
+    public static ClaimsPrincipal CreatePrincipal(
+        Guid userId,
+        string userName,
+        bool manageAll = false,
+        bool denyControl = false,
+        bool denySettings = false)
     {
         var claims = new List<Claim>
         {
@@ -34,6 +39,11 @@ public static class BambuLabPrinterTestConsts
         if (denyControl)
         {
             claims.Add(new Claim("TestDenyControl", "true"));
+        }
+
+        if (denySettings)
+        {
+            claims.Add(new Claim("TestDenySettings", "true"));
         }
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));

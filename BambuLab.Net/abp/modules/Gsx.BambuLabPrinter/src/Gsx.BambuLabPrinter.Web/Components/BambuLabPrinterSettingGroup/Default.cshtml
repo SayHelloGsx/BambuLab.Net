@@ -1,0 +1,59 @@
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@addTagHelper *, Volo.Abp.AspNetCore.Mvc.UI
+@addTagHelper *, Volo.Abp.AspNetCore.Mvc.UI.Bootstrap
+@addTagHelper *, Volo.Abp.AspNetCore.Mvc.UI.Bundling
+@using Gsx.BambuLabPrinter.Localization
+@using Gsx.BambuLabPrinter.Settings
+@using Microsoft.Extensions.Localization
+@inject IStringLocalizer<BambuLabPrinterResource> L
+@model BambuLabPrinterSettingsDto
+
+<form id="BambuLabPrinterSettingsForm" method="post" autocomplete="off">
+    <div class="mb-3">
+        <h5 class="mb-1">@L["Settings:ChamberLightSectionTitle"]</h5>
+        <p class="text-muted small mb-0">@L["Settings:ChamberLightSectionDesc"]</p>
+    </div>
+
+    <div class="mb-3">
+        <div class="form-check form-switch">
+            <input class="form-check-input"
+                   type="checkbox"
+                   role="switch"
+                   id="BambuAutoTurnOffLedAfterFinish"
+                   name="AutoTurnOffLedAfterFinish"
+                   @(Model.AutoTurnOffLedAfterFinish ? "checked" : null) />
+            <label class="form-check-label fw-semibold" for="BambuAutoTurnOffLedAfterFinish">
+                @L["DisplayName:BambuLabPrinter.AutoTurnOffLedAfterFinish"]
+            </label>
+        </div>
+        <div class="form-text">@L["Description:BambuLabPrinter.AutoTurnOffLedAfterFinish"]</div>
+    </div>
+
+    <div class="mb-3" style="max-width: 340px;">
+        <label class="form-label" for="BambuAutoTurnOffLedDelayMinutes">
+            @L["DisplayName:BambuLabPrinter.AutoTurnOffLedDelayMinutes"]
+        </label>
+        <div class="input-group">
+            <input type="number"
+                   class="form-control"
+                   id="BambuAutoTurnOffLedDelayMinutes"
+                   name="AutoTurnOffLedDelayMinutes"
+                   min="@BambuLabPrinterSettingConsts.MinAutoTurnOffLedDelayMinutes"
+                   max="@BambuLabPrinterSettingConsts.MaxAutoTurnOffLedDelayMinutes"
+                   step="1"
+                   required
+                   value="@Model.AutoTurnOffLedDelayMinutes"
+                   @(Model.AutoTurnOffLedAfterFinish ? null : "disabled") />
+            <span class="input-group-text">@L["Settings:MinutesSuffix"]</span>
+        </div>
+        <div class="form-text">@L["Description:BambuLabPrinter.AutoTurnOffLedDelayMinutes"]</div>
+    </div>
+
+    <hr class="my-4" />
+
+    <div>
+        <abp-button button-type="Primary" type="submit" id="BtnSaveBambuLabPrinterSettings">
+            <i class="fa fa-save"></i> @L["Common:SaveChanges"]
+        </abp-button>
+    </div>
+</form>

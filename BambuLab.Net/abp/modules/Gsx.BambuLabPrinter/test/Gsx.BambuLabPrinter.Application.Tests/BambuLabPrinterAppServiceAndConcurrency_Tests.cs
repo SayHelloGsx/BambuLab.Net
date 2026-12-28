@@ -10,6 +10,7 @@ using Gsx.BambuLabPrinter.Events;
 using Gsx.BambuLabPrinter.Notifications;
 using Gsx.BambuLabPrinter.Runtime;
 using Gsx.BambuLabPrinter.Security;
+using Gsx.BambuLabPrinter.Settings;
 using Shouldly;
 using Volo.Abp;
 using Volo.Abp.Authorization;
@@ -972,5 +973,137 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         notifySink.Entries.TryDequeue(out var restoredDelivery).ShouldBeTrue();
         restoredDelivery.ProviderName.ShouldBe("Console");
         restoredDelivery.Context.RenderedContent.ShouldBe("ALLDAY Schedule P1S DONE");
+    }
+
+    [Fact]
+    public async Task GlobalLedAutoTurnOffSetting_ValidatesAndAuthorizes_TurnsOffAfterDelayOnFinishOrFailed_And_CancelsOnNewJobOrDisable()
+    {
+        var settingsService = GetRequiredService<IBambuLabPrinterSettingsAppService>();
+        var ledScheduler = GetRequiredService<IPrinterLedAutoOffScheduler>();
+        var timeProvider = GetRequiredService<ManualTestTimeProvider>();
+        var fakeFactory = (FakeBambuPrinterClientFactory)GetRequiredService<IBambuPrinterClientFactory>();
+
+        // 1. Default values & authorization / validation checks
+        var defaults = await settingsService.GetAsync();
+        defaults.AutoTurnOffLedAfterFinish.ShouldBeFalse();
+        defaults.AutoTurnOffLedDelayMinutes.ShouldBe(BambuLabPrinterSettingConsts.DefaultAutoTurnOffLedDelayMinutes);
+
+        using (_principalAccessor.Change(BambuLabPrinterTestConsts.CreatePrincipal(BambuLabPrinterTestConsts.UserBId, "userNoSettingsPerm", denySettings: true)))
+        {
+            await Should.ThrowAsync<AbpAuthorizationException>(() => settingsService.GetAsync());
+            await Should.ThrowAsync<AbpAuthorizationException>(() =>
+                settingsService.UpdateAsync(new UpdateBambuLabPrinterSettingsDto
+                {
+                    AutoTurnOffLedAfterFinish = true,
+                    AutoTurnOffLedDelayMinutes = 5
+                }));
+        }
+
+        await Should.ThrowAsync<AbpValidationException>(() =>
+            settingsService.UpdateAsync(new UpdateBambuLabPrinterSettingsDto
+            {
+                AutoTurnOffLedAfterFinish = true,
+                AutoTurnOffLedDelayMinutes = -1
+            }));
+
+        await Should.ThrowAsync<AbpValidationException>(() =>
+            settingsService.UpdateAsync(new UpdateBambuLabPrinterSettingsDto
+            {
+                AutoTurnOffLedAfterFinish = true,
+                AutoTurnOffLedDelayMinutes = 1441
+            }));
+
+        // 2. Connect a printer; while setting is disabled, FINISH must NOT turn off chamber LED
+        var dev = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "01P00A39186600",
+            Name = "Night Print P1S",
+            ModelName = "C12",
+            ProductName = "P1S",
+            IpAddress = "192.168.1.166",
+            AccessCode = "66778899",
+            AutoConnect = true
+        });
+
+        await _runtimeAppService.ConnectAsync(dev.Id);
+        var fakePrinter = fakeFactory.LastCreatedPrinter;
+        fakePrinter.ExecutedActions.Clear();
+
+        await fakePrinter.TriggerFinishEventAsync();
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeFalse();
+        fakePrinter.ExecutedActions.ShouldNotContain("Light:False");
+
+        // 3. Enable global setting with 10-minute delay -> FINISH schedules turn-off and fires at 10 minutes
+        await settingsService.UpdateAsync(new UpdateBambuLabPrinterSettingsDto
+        {
+            AutoTurnOffLedAfterFinish = true,
+            AutoTurnOffLedDelayMinutes = 10
+        });
+
+        var updatedSettings = await settingsService.GetAsync();
+        updatedSettings.AutoTurnOffLedAfterFinish.ShouldBeTrue();
+        updatedSettings.AutoTurnOffLedDelayMinutes.ShouldBe(10);
+
+        await fakePrinter.TriggerFinishEventAsync();
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeTrue();
+        fakePrinter.ExecutedActions.ShouldNotContain("Light:False");
+
+        // At 9 minutes: still pending, LED still untouched
+        timeProvider.Advance(TimeSpan.FromMinutes(9));
+        fakePrinter.ExecutedActions.ShouldNotContain("Light:False");
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeTrue();
+
+        // At 10 minutes: timer fires and sends Light:False
+        timeProvider.Advance(TimeSpan.FromMinutes(1));
+        await ledScheduler.WaitForPendingTasksAsync();
+        fakePrinter.ExecutedActions.ShouldContain("Light:False");
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeFalse();
+
+        // 4. FAILED job also triggers delayed chamber LED turn-off
+        fakePrinter.ExecutedActions.Clear();
+        await fakePrinter.TriggerStatusTransitionAsync(PrintStatusEnum.PRINTING, GcodeStateEnum.RUNNING);
+        await fakePrinter.TriggerStatusTransitionAsync(PrintStatusEnum.IDLE, GcodeStateEnum.FAILED);
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeTrue();
+
+        timeProvider.Advance(TimeSpan.FromMinutes(10));
+        await ledScheduler.WaitForPendingTasksAsync();
+        fakePrinter.ExecutedActions.ShouldContain("Light:False");
+
+        // 5. Starting a new print job during countdown cancels the pending LED turn-off
+        fakePrinter.ExecutedActions.Clear();
+        await fakePrinter.TriggerFinishEventAsync();
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeTrue();
+
+        timeProvider.Advance(TimeSpan.FromMinutes(3));
+        await fakePrinter.TriggerStatusTransitionAsync(PrintStatusEnum.HEATBED_PREHEATING, GcodeStateEnum.PREPARE);
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeFalse();
+
+        timeProvider.Advance(TimeSpan.FromMinutes(15));
+        await ledScheduler.WaitForPendingTasksAsync();
+        fakePrinter.ExecutedActions.ShouldNotContain("Light:False");
+
+        // 6. Disabling the global setting mid-countdown cancels pending turn-off
+        await fakePrinter.TriggerFinishEventAsync();
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeTrue();
+
+        await settingsService.UpdateAsync(new UpdateBambuLabPrinterSettingsDto
+        {
+            AutoTurnOffLedAfterFinish = false,
+            AutoTurnOffLedDelayMinutes = 10
+        });
+        ledScheduler.HasPendingTurnOff(null, dev.Id).ShouldBeFalse();
+
+        timeProvider.Advance(TimeSpan.FromMinutes(15));
+        fakePrinter.ExecutedActions.ShouldNotContain("Light:False");
+
+        // 7. Delay = 0 minutes turns off chamber LED immediately when job finishes
+        await settingsService.UpdateAsync(new UpdateBambuLabPrinterSettingsDto
+        {
+            AutoTurnOffLedAfterFinish = true,
+            AutoTurnOffLedDelayMinutes = 0
+        });
+
+        await fakePrinter.TriggerFinishEventAsync();
+        fakePrinter.ExecutedActions.ShouldContain("Light:False");
     }
 }

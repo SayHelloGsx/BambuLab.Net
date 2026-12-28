@@ -40,6 +40,8 @@ public class BambuLabPrinterApplicationTestModule : AbpModule
             options.IdleSessionTimeoutMinutes = 5;
         });
 
+        context.Services.AddSingleton<ManualTestTimeProvider>();
+        context.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(sp => sp.GetRequiredService<ManualTestTimeProvider>()));
         context.Services.AddSingleton<CapturedBambuHttpLogSink>();
         context.Services.AddSingleton<CapturedPrinterNotificationSink>();
         context.Services.AddSingleton<CapturingEmailSender>();

@@ -30,6 +30,11 @@ public static class BambuLabPrinterPermissions
         public const string ManageAll = Default + ".ManageAll";
     }
 
+    public static class Settings
+    {
+        public const string Default = GroupName + ".Settings";
+    }
+
     public static string[] GetAll()
     {
         return ReflectionHelper.GetPublicConstantsRecursively(typeof(BambuLabPrinterPermissions));
