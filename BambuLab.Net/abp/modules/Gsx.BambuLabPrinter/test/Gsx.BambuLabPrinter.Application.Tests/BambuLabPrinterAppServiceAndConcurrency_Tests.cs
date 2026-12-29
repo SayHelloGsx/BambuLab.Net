@@ -274,6 +274,53 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         var deviceDto = await _deviceAppService.GetAsync(dev.Id);
         deviceDto.IsMqttConnected.ShouldBeTrue();
         deviceDto.IsPrinterOnline.ShouldBeFalse();
+        deviceDto.SupportsDualExtruder.ShouldBeFalse();
+
+        // Dual-extruder models (H2C / X2D) expose both Right (NozzleTemp / T0) and Left (LeftNozzleTemp / T1) hotends
+        var h2c = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "31B00A11223344",
+            Name = "Dual H2C",
+            ModelName = "O1C",
+            ProductName = "H2C",
+            IpAddress = "192.168.1.190",
+            AccessCode = "87654321",
+            AutoConnect = false
+        });
+        h2c.SupportsDualExtruder.ShouldBeTrue();
+
+        var h2cTelemetry = await _runtimeAppService.ConnectAsync(h2c.Id);
+        h2cTelemetry.DetectedModel.ShouldBe("H2C");
+        h2cTelemetry.SupportsDualExtruder.ShouldBeTrue();
+        h2cTelemetry.ActiveExtruderIndex.ShouldBe(1);
+        h2cTelemetry.NozzleTemp.ShouldBe(215.5f);
+        h2cTelemetry.NozzleTargetTemp.ShouldBe(220f);
+        h2cTelemetry.LeftNozzleTemp.ShouldBe(240.5f);
+        h2cTelemetry.LeftNozzleTargetTemp.ShouldBe(245f);
+        h2cTelemetry.LeftNozzleDiameter.ShouldBe(0.2f);
+        h2cTelemetry.LeftNozzleType.ShouldBe("StainlessSteel");
+
+        await _runtimeAppService.SetTemperatureAsync(h2c.Id, new SetTemperatureInput { Target = "RightNozzle", Temperature = 210 });
+        await _runtimeAppService.SetTemperatureAsync(h2c.Id, new SetTemperatureInput { Target = "LeftNozzle", Temperature = 250 });
+        fakeFactory.LastCreatedPrinter.ExecutedActions.ShouldContain("NozzleTemp:T0:210");
+        fakeFactory.LastCreatedPrinter.ExecutedActions.ShouldContain("NozzleTemp:T1:250");
+
+        var enrichedH2c = await _deviceAppService.GetAsync(h2c.Id);
+        enrichedH2c.SupportsDualExtruder.ShouldBeTrue();
+        enrichedH2c.NozzleTemperature.ShouldBe(215.5f);
+        enrichedH2c.LeftNozzleTemperature.ShouldBe(240.5f);
+
+        var x2d = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "20P00A11223344",
+            Name = "Dual X2D",
+            ModelName = "O2D",
+            ProductName = "X2D",
+            IpAddress = "192.168.1.191",
+            AccessCode = "87654321",
+            AutoConnect = false
+        });
+        x2d.SupportsDualExtruder.ShouldBeTrue();
     }
 
     [Fact]

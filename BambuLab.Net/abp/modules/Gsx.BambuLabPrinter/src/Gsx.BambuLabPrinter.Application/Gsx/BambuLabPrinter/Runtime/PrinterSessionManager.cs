@@ -238,11 +238,15 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
             var cached = await _telemetryCache.GetAsync(device.Id.ToString("N"), token: cancellationToken);
             if (cached != null)
             {
+                var detectedModel = PrinterModelDetector.Detect(device.Serial, device.ModelName, device.ProductName);
                 cached.Telemetry.SessionState = BambuSessionState.Disconnected;
                 cached.Telemetry.IsMqttConnected = false;
                 cached.Telemetry.IsPrinterOnline = false;
                 cached.Telemetry.DeviceName = device.Name;
                 cached.Telemetry.ConnectionMode = device.ConnectionMode;
+                cached.Telemetry.SupportsDualExtruder = cached.Telemetry.SupportsDualExtruder ||
+                                                        PrinterModelDetector.GetCapabilities(detectedModel).SupportsDualExtruder ||
+                                                        cached.Telemetry.LeftNozzleTemp.HasValue;
                 return cached.Telemetry;
             }
         }
@@ -766,6 +770,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         var camDesc = printer?.GetCameraDescriptor();
         var isMqttConnected = printer?.IsMqttConnected ?? false;
         var isPrinterOnline = isMqttConnected && (printer?.IsPrinterOnline ?? snapshot.Info.IsOnline);
+        var supportsDualExtruder = snapshot.Info.Capabilities.SupportsDualExtruder || snapshot.Temperatures.SecondaryNozzleTemp.HasValue;
         return new PrinterTelemetryDto
         {
             DeviceId = deviceId,
@@ -778,12 +783,16 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
             IsPrinterOnline = isPrinterOnline,
             CanUseLocalFtps = printer?.CanUseLocalFtps ?? (mode is PrinterConnectionMode.Lan or PrinterConnectionMode.Hybrid),
             CanUseLocalCamera = printer?.CanUseLocalCamera ?? (mode is PrinterConnectionMode.Lan or PrinterConnectionMode.Hybrid),
+            SupportsDualExtruder = supportsDualExtruder,
+            ActiveExtruderIndex = snapshot.Temperatures.ActiveExtruderIndex,
             FirmwareVersion = snapshot.Info.FirmwareVersion,
             WifiSignalDbm = snapshot.Info.WifiSignalDbm,
             UpdatedAtUtc = snapshot.Info.UpdatedAtUtc.UtcDateTime,
             LastReportAtUtc = snapshot.Info.LastReportAtUtc?.UtcDateTime,
             NozzleTemp = snapshot.Temperatures.NozzleTemp,
             NozzleTargetTemp = snapshot.Temperatures.NozzleTargetTemp,
+            LeftNozzleTemp = snapshot.Temperatures.SecondaryNozzleTemp,
+            LeftNozzleTargetTemp = snapshot.Temperatures.SecondaryNozzleTargetTemp,
             BedTemp = snapshot.Temperatures.BedTemp,
             BedTargetTemp = snapshot.Temperatures.BedTargetTemp,
             ChamberTemp = snapshot.Temperatures.ChamberTemp,
@@ -804,6 +813,8 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
             SpeedMagnitudePercent = snapshot.PrintJob.SpeedMagnitudePercent,
             NozzleDiameter = snapshot.PrintJob.NozzleDiameter,
             NozzleType = snapshot.PrintJob.NozzleType.ToString(),
+            LeftNozzleDiameter = snapshot.PrintJob.SecondaryNozzleDiameter,
+            LeftNozzleType = snapshot.PrintJob.SecondaryNozzleType?.ToString(),
             SkippedObjectIds = snapshot.PrintJob.SkippedObjectIds.ToList(),
             ChamberLight = snapshot.LightsAndCamera.ChamberLight.ToString(),
             IsDoorOpen = snapshot.Health.IsDoorOpen,

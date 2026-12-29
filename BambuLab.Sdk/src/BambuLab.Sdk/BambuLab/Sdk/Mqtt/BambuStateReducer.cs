@@ -203,14 +203,6 @@ public sealed class BambuStateReducer
         }
 
         // Temperatures
-        if (TryReadFloat(printEl, "nozzle_temper", out var nozzleTemp))
-        {
-            temps = temps with { NozzleTemp = nozzleTemp };
-        }
-        if (TryReadFloat(printEl, "nozzle_target_temper", out var nozzleTarget))
-        {
-            temps = temps with { NozzleTargetTemp = nozzleTarget };
-        }
         if (TryReadFloat(printEl, "bed_temper", out var bedTemp))
         {
             temps = temps with { BedTemp = bedTemp };
@@ -233,7 +225,7 @@ public sealed class BambuStateReducer
         {
             if (TryReadFloat(ctcInfo, "temp", out var ctcVal))
             {
-                // On H2/X1E, device.ctc.info.temp packs current (low 16 bits) and target (high 16 bits) when integer
+                // On H2/X2D/X1E, device.ctc.info.temp packs current (low 16 bits) and target (high 16 bits) when integer
                 var rawInt = (int)ctcVal;
                 if (rawInt > 256)
                 {
@@ -250,29 +242,56 @@ public sealed class BambuStateReducer
             }
         }
 
-        // Dual extruder support (H2D / H2D Pro / H2C)
-        if (deviceNode.TryGetProperty("extruder", out var extEl) &&
-            extEl.ValueKind == JsonValueKind.Object &&
-            extEl.TryGetProperty("info", out var extArr) &&
-            extArr.ValueKind == JsonValueKind.Array)
+        // Dual extruder support (H2D / H2D Pro / H2C / X2D):
+        // id = 0 -> Right hotend (NozzleTemp / NozzleTargetTemp), id = 1 -> Left hotend (SecondaryNozzleTemp / SecondaryNozzleTargetTemp).
+        var sawDualExtruderInfo = false;
+        if (deviceNode.TryGetProperty("extruder", out var extEl) && extEl.ValueKind == JsonValueKind.Object)
         {
-            var index = 0;
-            foreach (var item in extArr.EnumerateArray())
+            if (TryReadInt(extEl, "state", out var extState))
             {
-                if (TryReadInt(item, "temp", out var packedTemp))
+                var activeExtruder = (extState >> 4) & 0xF;
+                // Index is 15 (0xF) while switching nozzles; preserve last known active side (0 = right, 1 = left).
+                if (activeExtruder is 0 or 1)
                 {
-                    float cur = packedTemp & 0xFFFF;
-                    float tar = (packedTemp >> 16) & 0xFFFF;
-                    if (index == 0)
-                    {
-                        temps = temps with { NozzleTemp = cur, NozzleTargetTemp = tar };
-                    }
-                    else if (index == 1)
-                    {
-                        temps = temps with { SecondaryNozzleTemp = cur, SecondaryNozzleTargetTemp = tar };
-                    }
+                    temps = temps with { ActiveExtruderIndex = activeExtruder };
                 }
-                index++;
+            }
+
+            if (extEl.TryGetProperty("info", out var extArr) && extArr.ValueKind == JsonValueKind.Array)
+            {
+                sawDualExtruderInfo = true;
+                var fallbackIndex = 0;
+                foreach (var item in extArr.EnumerateArray())
+                {
+                    var extruderId = TryReadInt(item, "id", out var explicitId) ? explicitId : fallbackIndex;
+                    if (extruderId is 0 or 1 && TryReadExtruderTemperatures(item, out var cur, out var tar))
+                    {
+                        if (extruderId == 0)
+                        {
+                            temps = temps with { NozzleTemp = cur, NozzleTargetTemp = tar };
+                        }
+                        else
+                        {
+                            temps = temps with { SecondaryNozzleTemp = cur, SecondaryNozzleTargetTemp = tar };
+                        }
+                    }
+                    fallbackIndex++;
+                }
+            }
+        }
+
+        // Legacy single-extruder top-level nozzle keys: on dual-nozzle machines (H2D / H2D Pro / H2C / X2D)
+        // top-level nozzle_temper reports whichever nozzle is currently active, so applying it to index 0
+        // would overwrite the Right hotend's temperature with the Left hotend's.
+        if (!sawDualExtruderInfo && !info.Capabilities.SupportsDualExtruder && !temps.SecondaryNozzleTemp.HasValue)
+        {
+            if (TryReadFloat(printEl, "nozzle_temper", out var nozzleTemp))
+            {
+                temps = temps with { NozzleTemp = nozzleTemp };
+            }
+            if (TryReadFloat(printEl, "nozzle_target_temper", out var nozzleTarget))
+            {
+                temps = temps with { NozzleTargetTemp = nozzleTarget };
             }
         }
 
@@ -347,13 +366,61 @@ public sealed class BambuStateReducer
         {
             job = job with { SpeedMagnitudePercent = spdMag };
         }
-        if (TryReadFloat(printEl, "nozzle_diameter", out var nozzleDia) && nozzleDia > 0)
+        var sawDeviceNozzleInfo = false;
+        if (deviceNode.TryGetProperty("nozzle", out var nozzleNode) &&
+            nozzleNode.ValueKind == JsonValueKind.Object &&
+            nozzleNode.TryGetProperty("info", out var nozzleInfoArr) &&
+            nozzleInfoArr.ValueKind == JsonValueKind.Array)
         {
-            job = job with { NozzleDiameter = nozzleDia };
+            foreach (var entry in nozzleInfoArr.EnumerateArray())
+            {
+                // Only ids 0 (Right) and 1 (Left) are mounted carriage nozzles; ids >= 16 are H2C Vortek rack slots.
+                if (!TryReadInt(entry, "id", out var nozzleId) || nozzleId is not (0 or 1))
+                {
+                    continue;
+                }
+
+                sawDeviceNozzleInfo = true;
+                var parsedDia = TryReadFloat(entry, "diameter", out var d) && d > 0 ? d : (float?)null;
+                var parsedType = entry.TryGetProperty("type", out _)
+                    ? Extensions.ParseNozzleType(ReadStr(entry, "type"))
+                    : (NozzleTypeEnum?)null;
+
+                if (nozzleId == 0)
+                {
+                    if (parsedDia.HasValue)
+                    {
+                        job = job with { NozzleDiameter = parsedDia.Value };
+                    }
+                    if (parsedType.HasValue)
+                    {
+                        job = job with { NozzleType = parsedType.Value };
+                    }
+                }
+                else
+                {
+                    if (parsedDia.HasValue)
+                    {
+                        job = job with { SecondaryNozzleDiameter = parsedDia.Value };
+                    }
+                    if (parsedType.HasValue)
+                    {
+                        job = job with { SecondaryNozzleType = parsedType.Value };
+                    }
+                }
+            }
         }
-        if (printEl.TryGetProperty("nozzle_type", out _))
+
+        if (!sawDeviceNozzleInfo && !info.Capabilities.SupportsDualExtruder)
         {
-            job = job with { NozzleType = Extensions.ParseNozzleType(ReadStr(printEl, "nozzle_type")) };
+            if (TryReadFloat(printEl, "nozzle_diameter", out var nozzleDia) && nozzleDia > 0)
+            {
+                job = job with { NozzleDiameter = nozzleDia };
+            }
+            if (printEl.TryGetProperty("nozzle_type", out _))
+            {
+                job = job with { NozzleType = Extensions.ParseNozzleType(ReadStr(printEl, "nozzle_type")) };
+            }
         }
         if (printEl.TryGetProperty("s_obj", out var sObj) && sObj.ValueKind == JsonValueKind.Array)
         {
@@ -536,6 +603,30 @@ public sealed class BambuStateReducer
             WriteControlRejected = health.WriteControlRejected || isAuthControl,
             LastCommandErrorReason = string.IsNullOrWhiteSpace(reason) ? "Command failed" : reason
         };
+    }
+
+    private static bool TryReadExtruderTemperatures(JsonElement item, out float currentTemp, out float targetTemp)
+    {
+        currentTemp = 0f;
+        targetTemp = 0f;
+
+        if (TryReadInt(item, "temp", out var packedTemp))
+        {
+            var rawCur = (short)(packedTemp & 0xFFFF);
+            var rawTar = (short)((packedTemp >> 16) & 0xFFFF);
+            currentTemp = rawCur < 0 ? 0f : rawCur;
+            targetTemp = rawTar < 0 ? 0f : rawTar;
+            return true;
+        }
+
+        if (TryReadFloat(item, "temp", out var floatTemp))
+        {
+            currentTemp = floatTemp < 0f ? 0f : floatTemp;
+            targetTemp = 0f;
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryReadWifiSignalDbm(JsonElement el, out int rssi)

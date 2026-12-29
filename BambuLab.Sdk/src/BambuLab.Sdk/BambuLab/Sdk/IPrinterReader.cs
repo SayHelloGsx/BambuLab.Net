@@ -26,6 +26,8 @@ public interface IPrinterReader : IAsyncDisposable
     Task<float> GetBedTemperature();
     Task<float> GetNozzleTemperatureAsync();
     Task<float?> GetNozzleTemperatureTargetAsync();
+    Task<float?> GetSecondaryNozzleTemperatureAsync();
+    Task<float?> GetSecondaryNozzleTemperatureTargetAsync();
     Task<int> CurrentLayerNumAsync();
     Task<int> TotalLayerNumAsync();
     Task<int?> GetGcodeFilePreparePercentageAsync();

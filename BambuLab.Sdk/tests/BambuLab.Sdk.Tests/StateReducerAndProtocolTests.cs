@@ -182,6 +182,16 @@ public class StateReducerAndProtocolTests
         Assert.Equal(PrinterModel.H2DPro, PrinterModelDetector.Detect("23900A12345678"));
         Assert.Equal(PrinterModel.H2DPro, PrinterModelDetector.Detect(null, "O1E"));
 
+        Assert.Equal(PrinterModel.X2D, PrinterModelDetector.Detect("20P00A12345678"));
+        Assert.Equal(PrinterModel.X2D, PrinterModelDetector.Detect(null, "O2D"));
+        Assert.Equal(PrinterModel.X2D, PrinterModelDetector.Detect(null, null, "Bambu Lab X2D"));
+        Assert.True(PrinterModelDetector.GetCapabilities(PrinterModel.X2D).SupportsDualExtruder);
+        Assert.True(PrinterModelDetector.GetCapabilities(PrinterModel.X2D).SupportsActiveChamberHeater);
+        Assert.Equal(CameraStreamType.Rtsps, PrinterModelDetector.GetCapabilities(PrinterModel.X2D).CameraType);
+
+        var x2dProj = Commands.BuildStartProjectFile("dual_test.3mf", plateNumber: 1, model: PrinterModel.X2D);
+        Assert.Contains("\"url\":\"ftp:///dual_test.3mf\"", x2dProj);
+
         // Verify strict ha-bambulab payload shapes
         Assert.Equal("{\"pushing\":{\"sequence_id\":\"0\",\"command\":\"pushall\"}}", Commands.BuildPushAll(0));
         Assert.Equal("{\"pushing\":{\"sequence_id\":\"0\",\"command\":\"start\"}}", Commands.BuildStartPush(0));
@@ -258,6 +268,100 @@ public class StateReducerAndProtocolTests
         await client.SimulateIncomingReportAsync("""{"event":{"event":"client.disconnected"}}""", t0.AddSeconds(125));
         Assert.False(client.IsPrinterOnline);
         Assert.Equal(new[] { true, false, true, false }, onlineTransitions);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task DualExtruder_H2C_And_X2D_TracksRightAndLeftHotendsIndependently_WithoutTopLevelStomping()
+    {
+        var reducer = new BambuStateReducer("31B00A12345678");
+        Assert.Equal(PrinterModel.H2C, reducer.Snapshot.Info.Model);
+        Assert.True(reducer.Snapshot.Info.Capabilities.SupportsDualExtruder);
+
+        // Right hotend (id = 0): current 28, target 0 -> (0 << 16) | 28 = 28
+        // Left hotend  (id = 1): current 235, target 240 -> (240 << 16) | 235 = 15728875
+        // state = 0x12 (2 extruders, active extruder = 1 / Left)
+        // Top-level nozzle_temper reports active (Left = 235), which MUST NOT overwrite Right hotend (28)!
+        using var fullDualDoc = JsonDocument.Parse("""
+        {
+          "print": {
+            "nozzle_temper": 235.0,
+            "nozzle_target_temper": 240.0,
+            "bed_temper": 65.0,
+            "bed_target_temper": 65.0,
+            "device": {
+              "extruder": {
+                "state": 18,
+                "info": [
+                  { "id": 0, "temp": 28 },
+                  { "id": 1, "temp": 15728875 }
+                ]
+              },
+              "nozzle": {
+                "info": [
+                  { "id": 0, "diameter": "0.4", "type": "HS01" },
+                  { "id": 1, "diameter": "0.2", "type": "HS00" },
+                  { "id": 16, "diameter": "0.6", "type": "HH01" }
+                ]
+              }
+            }
+          }
+        }
+        """);
+
+        var state = reducer.ApplyMessage(fullDualDoc.RootElement, out _);
+        Assert.Equal(28f, state.Temperatures.RightNozzleTemp);
+        Assert.Equal(0f, state.Temperatures.RightNozzleTargetTemp);
+        Assert.Equal(235f, state.Temperatures.LeftNozzleTemp);
+        Assert.Equal(240f, state.Temperatures.LeftNozzleTargetTemp);
+        Assert.Equal(1, state.Temperatures.ActiveExtruderIndex);
+        Assert.Equal(0.4f, state.PrintJob.RightNozzleDiameter);
+        Assert.Equal(NozzleTypeEnum.HardenedSteel, state.PrintJob.RightNozzleType);
+        Assert.Equal(0.2f, state.PrintJob.LeftNozzleDiameter);
+        Assert.Equal(NozzleTypeEnum.StainlessSteel, state.PrintJob.LeftNozzleType);
+
+        // Partial delta with ONLY Left hotend (id = 1) + nozzle switching state (active = 15) + top-level nozzle_temper
+        // MUST update Left hotend (id = 1) without stomping Right hotend (id = 0) and preserve last known active side (1)!
+        using var partialLeftDelta = JsonDocument.Parse("""
+        {
+          "print": {
+            "nozzle_temper": 240.0,
+            "nozzle_target_temper": 240.0,
+            "device": {
+              "extruder": {
+                "state": 242,
+                "info": [
+                  { "id": 1, "temp": 15728880 }
+                ]
+              }
+            }
+          }
+        }
+        """);
+
+        var afterDelta = reducer.ApplyMessage(partialLeftDelta.RootElement, out _);
+        Assert.Equal(28f, afterDelta.Temperatures.RightNozzleTemp);
+        Assert.Equal(0f, afterDelta.Temperatures.RightNozzleTargetTemp);
+        Assert.Equal(240f, afterDelta.Temperatures.LeftNozzleTemp);
+        Assert.Equal(240f, afterDelta.Temperatures.LeftNozzleTargetTemp);
+        Assert.Equal(1, afterDelta.Temperatures.ActiveExtruderIndex);
+
+        // Dual-extruder printer sends M104 T0 / M104 T1 G-code for Right / Left hotends
+        await using var dualPrinter = new TestablePrinter(BambuPrinterOptions.ForLan("192.168.1.188", "12345678", "20P00A12345678", PrinterModel.X2D));
+        await dualPrinter.SetNozzleTemperatureAsync(225, extruderIndex: 0);
+        await dualPrinter.SetNozzleTemperatureAsync(255, extruderIndex: 1);
+        Assert.Contains(dualPrinter.TestMqtt.SentPayloads, p => p.Contains("M104 T0 S225"));
+        Assert.Contains(dualPrinter.TestMqtt.SentPayloads, p => p.Contains("M104 T1 S255"));
+    }
+
+    private sealed class TestablePrinter : Printer
+    {
+        private TestableMqttClient? _testMqtt;
+        public TestableMqttClient TestMqtt => _testMqtt ??= new TestableMqttClient(Options.Serial, offlineSeconds: 60);
+        protected override BambuLabMqttClient BambuLabMqttClient => TestMqtt;
+
+        public TestablePrinter(BambuPrinterOptions options) : base(options)
+        {
+        }
     }
 
     private sealed class TestableMqttClient : BambuLabMqttClient

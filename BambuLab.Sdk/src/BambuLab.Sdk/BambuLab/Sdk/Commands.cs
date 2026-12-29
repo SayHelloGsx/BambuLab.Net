@@ -105,7 +105,7 @@ public static class Commands
     /// <summary>
     /// Matches pybambu build_print_project_file_command (PRINT_PROJECT_FILE_TEMPLATE):
     /// Legacy printers (X1, X1C, X1E, P1P, P1S, A1, A1Mini) use file:///sdcard/{filepath};
-    /// newer printers (H2D, H2DPro, H2S, H2C, P2S) use ftp:///{filepath} plus auto_bed_leveling &amp; extrude_cali_flag.
+    /// newer printers (H2D, H2DPro, H2S, H2C, X2D, P2S) use ftp:///{filepath} plus auto_bed_leveling &amp; extrude_cali_flag.
     /// </summary>
     public static string BuildStartProjectFile(
         string fileName,

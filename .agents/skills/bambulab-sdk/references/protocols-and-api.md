@@ -13,6 +13,7 @@ Detection precedence: `serial[0..3]` -> `modelCode` -> `productName` substring f
 | `X1` | `00W` | `BL-P002` | `Rtsps` | No | No | No | No |
 | `X1C` | `00M` | `BL-P001` | `Rtsps` | No | No | No | No |
 | `X1E` | `03W` | `C13` | `Rtsps` | No | Yes | No | No |
+| `X2D` | `20P` | `O2D`, `X2D` | `Rtsps` | No | Yes | Yes | No |
 | `P1P` | `01S` | `C11` | `Port6000Jpeg` | Yes (60s) | No | No | No |
 | `P1S` | `01P` | `C12` | `Port6000Jpeg` | Yes (60s) | No | No | No |
 | `P2S` | `22E` | `N7`, `P2S` | `Rtsps` | No | No | No | No |

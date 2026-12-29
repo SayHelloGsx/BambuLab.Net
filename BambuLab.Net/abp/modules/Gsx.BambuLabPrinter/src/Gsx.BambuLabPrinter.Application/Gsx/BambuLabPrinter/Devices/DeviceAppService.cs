@@ -634,7 +634,10 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
             dto.CurrentGcodeState = telemetry.GcodeState;
             dto.CurrentProgressPercent = telemetry.ProgressPercent;
             dto.RemainingMinutes = telemetry.RemainingMinutes;
+            dto.SupportsDualExtruder = telemetry.SupportsDualExtruder;
+            dto.ActiveExtruderIndex = telemetry.ActiveExtruderIndex;
             dto.NozzleTemperature = telemetry.NozzleTemp;
+            dto.LeftNozzleTemperature = telemetry.LeftNozzleTemp;
             dto.BedTemperature = telemetry.BedTemp;
         }
     }

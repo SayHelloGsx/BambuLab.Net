@@ -132,8 +132,23 @@
                 const gcodeText = !isPrinterOnline && isMqttConnected
                     ? l('Device:StateOfflineOrOff')
                     : (d.currentGcodeState && d.currentGcodeState !== 'UNKNOWN' ? d.currentGcodeState : l('Device:StateIdleNotFetched'));
+                const isDualExtruder = d.supportsDualExtruder === true || d.leftNozzleTemperature != null;
                 const nozzleText = hasTelemetry && d.nozzleTemperature != null ? `${d.nozzleTemperature.toFixed(1)} °C` : '-- °C';
+                const leftNozzleText = hasTelemetry && d.leftNozzleTemperature != null ? `${d.leftNozzleTemperature.toFixed(1)} °C` : '-- °C';
                 const bedText = hasTelemetry && d.bedTemperature != null ? `${d.bedTemperature.toFixed(1)} °C` : '-- °C';
+                const nozzleMetricsHtml = isDualExtruder
+                    ? `<div>
+                                <span class="bbl-metric-label">${escapeHtml(l('Device:MetricLeftNozzleTemp'))}</span>
+                                <span class="bbl-metric-value bbl-tabular">${leftNozzleText}</span>
+                            </div>
+                            <div>
+                                <span class="bbl-metric-label">${escapeHtml(l('Device:MetricRightNozzleTemp'))}</span>
+                                <span class="bbl-metric-value bbl-tabular">${nozzleText}</span>
+                            </div>`
+                    : `<div>
+                                <span class="bbl-metric-label">${escapeHtml(l('Device:MetricNozzleTemp'))}</span>
+                                <span class="bbl-metric-value bbl-tabular">${nozzleText}</span>
+                            </div>`;
 
                 const adminBtns = [];
                 if (canUpdate) {
@@ -161,15 +176,12 @@
                             ${d.ipAddress ? `<span class="bbl-pill bbl-tabular">${escapeHtml(d.ipAddress)}</span>` : ''}
                             ${d.autoConnect ? `<span class="bbl-pill">${escapeHtml(l('Device:PillPersistentDaemon'))}</span>` : ''}
                         </div>
-                        <div class="bbl-metric-row mb-3">
+                        <div class="bbl-metric-row ${isDualExtruder ? 'bbl-metric-row-dual' : ''} mb-3">
                             <div>
                                 <span class="bbl-metric-label">${escapeHtml(l('Device:MetricJobState'))}</span>
                                 <span class="bbl-metric-value bbl-tabular">${escapeHtml(gcodeText)}</span>
                             </div>
-                            <div>
-                                <span class="bbl-metric-label">${escapeHtml(l('Device:MetricNozzleTemp'))}</span>
-                                <span class="bbl-metric-value bbl-tabular">${nozzleText}</span>
-                            </div>
+                            ${nozzleMetricsHtml}
                             <div>
                                 <span class="bbl-metric-label">${escapeHtml(l('Device:MetricBedTemp'))}</span>
                                 <span class="bbl-metric-value bbl-tabular">${bedText}</span>

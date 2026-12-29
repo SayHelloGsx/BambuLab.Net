@@ -85,6 +85,8 @@ public class Printer : IPrinter
     public virtual Task<float> GetBedTemperature() => Task.FromResult(CurrentState.Temperatures.BedTemp);
     public virtual Task<float> GetNozzleTemperatureAsync() => Task.FromResult(CurrentState.Temperatures.NozzleTemp);
     public virtual Task<float?> GetNozzleTemperatureTargetAsync() => Task.FromResult(CurrentState.Temperatures.NozzleTargetTemp);
+    public virtual Task<float?> GetSecondaryNozzleTemperatureAsync() => Task.FromResult(CurrentState.Temperatures.SecondaryNozzleTemp);
+    public virtual Task<float?> GetSecondaryNozzleTemperatureTargetAsync() => Task.FromResult(CurrentState.Temperatures.SecondaryNozzleTargetTemp);
     public virtual Task<int> CurrentLayerNumAsync() => Task.FromResult(CurrentState.PrintJob.CurrentLayer);
     public virtual Task<int> TotalLayerNumAsync() => Task.FromResult(CurrentState.PrintJob.TotalLayers);
     public virtual Task<int?> GetGcodeFilePreparePercentageAsync() => Task.FromResult(CurrentState.PrintJob.GcodeFilePreparePercent);
@@ -200,9 +202,17 @@ public class Printer : IPrinter
     }
 
     public virtual Task<bool> SetNozzleTemperatureAsync(int temperature, CancellationToken cancellationToken = default)
+        => SetNozzleTemperatureAsync(temperature, extruderIndex: null, cancellationToken);
+
+    public virtual Task<bool> SetNozzleTemperatureAsync(int temperature, int? extruderIndex, CancellationToken cancellationToken = default)
     {
         EnsureWriteControlAllowed();
         var clamped = Math.Clamp(temperature, 0, 350);
+        if (extruderIndex is 0 or 1 && CurrentState.Info.Capabilities.SupportsDualExtruder)
+        {
+            return BambuLabMqttClient.SendGcodeLineAsync($"M104 T{extruderIndex.Value} S{clamped}\n", cancellationToken);
+        }
+
         return BambuLabMqttClient.SendGcodeLineAsync($"M104 S{clamped}\n", cancellationToken);
     }
 

@@ -32,6 +32,23 @@
         return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
     }
 
+    function formatNozzleSpec(diameter, nozzleType) {
+        if (diameter == null || diameter <= 0 || !nozzleType || nozzleType === 'Unknown') {
+            return '';
+        }
+        return `${Number(diameter).toFixed(1)}mm`;
+    }
+
+    function resolveTempTargetLabel(target) {
+        switch (target) {
+            case 'LeftNozzle': return l('Console:LabelLeftNozzleTemp');
+            case 'RightNozzle': return l('Console:LabelRightNozzleTemp');
+            case 'Nozzle': return l('Console:LabelNozzleTemp');
+            case 'Chamber': return l('Console:LabelChamberTemp');
+            default: return l('Console:LabelBedTemp');
+        }
+    }
+
     function renderTraySlot(tray, activeTrayId, unitLabel) {
         const color = normalizeHexColor(tray.colorHex);
         const isActive = activeTrayId === tray.id;
@@ -112,6 +129,49 @@
         document.querySelectorAll('#SpeedLevelGroup button[data-speed]').forEach(btn => {
             btn.classList.toggle('active', parseInt(btn.dataset.speed, 10) === t.speedLevel);
         });
+
+        const isDualExtruder = t.supportsDualExtruder === true || t.leftNozzleTemp != null || root.dataset.dualExtruder === 'true';
+        if (isDualExtruder) {
+            root.dataset.dualExtruder = 'true';
+        }
+
+        const leftNozzleRow = document.getElementById('LeftNozzleRow');
+        if (leftNozzleRow) {
+            leftNozzleRow.classList.toggle('d-none', !isDualExtruder);
+        }
+        const lblPrimaryNozzle = document.getElementById('LabelPrimaryNozzleTemp');
+        if (lblPrimaryNozzle) {
+            lblPrimaryNozzle.textContent = isDualExtruder ? l('Console:LabelRightNozzleTemp') : l('Console:LabelNozzleTemp');
+        }
+        const btnSetPrimaryNozzle = document.getElementById('BtnSetPrimaryNozzleTemp');
+        if (btnSetPrimaryNozzle) {
+            btnSetPrimaryNozzle.dataset.tempTarget = isDualExtruder ? 'RightNozzle' : 'Nozzle';
+        }
+
+        const valLeftCur = document.getElementById('ValLeftNozzleCur');
+        const valLeftTar = document.getElementById('ValLeftNozzleTar');
+        if (valLeftCur) {
+            valLeftCur.textContent = hasTelemetry && t.leftNozzleTemp != null ? t.leftNozzleTemp.toFixed(1) : '--';
+        }
+        if (valLeftTar) {
+            valLeftTar.textContent = t.leftNozzleTargetTemp != null ? t.leftNozzleTargetTemp.toFixed(0) : '0';
+        }
+
+        document.getElementById('BadgeLeftNozzleActive')?.classList.toggle('d-none', !(hasTelemetry && isDualExtruder && t.activeExtruderIndex === 1));
+        document.getElementById('BadgeRightNozzleActive')?.classList.toggle('d-none', !(hasTelemetry && isDualExtruder && t.activeExtruderIndex === 0));
+
+        const leftSpecEl = document.getElementById('MetaLeftNozzleSpec');
+        if (leftSpecEl) {
+            const leftSpec = formatNozzleSpec(t.leftNozzleDiameter, t.leftNozzleType);
+            leftSpecEl.textContent = leftSpec;
+            leftSpecEl.classList.toggle('d-none', !(hasTelemetry && leftSpec));
+        }
+        const rightSpecEl = document.getElementById('MetaRightNozzleSpec');
+        if (rightSpecEl) {
+            const rightSpec = formatNozzleSpec(t.nozzleDiameter, t.nozzleType);
+            rightSpecEl.textContent = rightSpec;
+            rightSpecEl.classList.toggle('d-none', !(hasTelemetry && rightSpec));
+        }
 
         document.getElementById('ValNozzleCur').textContent = hasTelemetry ? t.nozzleTemp.toFixed(1) : '--';
         document.getElementById('ValNozzleTar').textContent = t.nozzleTargetTemp != null ? t.nozzleTargetTemp.toFixed(0) : '0';
@@ -317,13 +377,14 @@
     document.querySelectorAll('button[data-temp-target]').forEach(btn => {
         btn.addEventListener('click', async () => {
             const target = btn.dataset.tempTarget;
-            const input = document.getElementById(`Input${target}Temp`);
+            const inputId = btn.dataset.tempInput || `Input${target}Temp`;
+            const input = document.getElementById(inputId);
             await abp.ajax({
                 url: `/api/bambulab-printer/runtime/${deviceId}/temperature`,
                 type: 'POST',
-                data: JSON.stringify({ target, temperature: parseInt(input.value, 10) || 0 })
+                data: JSON.stringify({ target, temperature: parseInt(input?.value, 10) || 0 })
             });
-            abp.notify.success(l('Console:NotifyTempSent', target));
+            abp.notify.success(l('Console:NotifyTempSent', resolveTempTargetLabel(target)));
         });
     });
 

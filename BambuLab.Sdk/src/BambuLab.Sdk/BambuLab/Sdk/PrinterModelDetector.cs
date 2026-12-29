@@ -14,6 +14,7 @@ public static class PrinterModelDetector
                 case "00M": return PrinterModel.X1C;
                 case "00W": return PrinterModel.X1;
                 case "03W": return PrinterModel.X1E;
+                case "20P": return PrinterModel.X2D;
                 case "01S": return PrinterModel.P1P;
                 case "01P": return PrinterModel.P1S;
                 case "22E": return PrinterModel.P2S;
@@ -33,6 +34,8 @@ public static class PrinterModelDetector
                 case "BL-P001": return PrinterModel.X1C;
                 case "BL-P002": return PrinterModel.X1;
                 case "C13": return PrinterModel.X1E;
+                case "O2D":
+                case "X2D": return PrinterModel.X2D;
                 case "C11": return PrinterModel.P1P;
                 case "C12": return PrinterModel.P1S;
                 case "N7":
@@ -58,6 +61,7 @@ public static class PrinterModelDetector
             if (normalized.Contains("H2D")) return PrinterModel.H2D;
             if (normalized.Contains("H2S")) return PrinterModel.H2S;
             if (normalized.Contains("H2C")) return PrinterModel.H2C;
+            if (normalized.Contains("X2D")) return PrinterModel.X2D;
             if (normalized.Contains("X1E")) return PrinterModel.X1E;
             if (normalized.Contains("X1C") || normalized.Contains("X1 CARBON") || normalized.Contains("X1-CARBON")) return PrinterModel.X1C;
             if (normalized.Contains("X1")) return PrinterModel.X1;
@@ -76,6 +80,7 @@ public static class PrinterModelDetector
         PrinterModel.X1 => new PrinterCapabilities(model, CameraStreamType.Rtsps, true, false, true, true, false, false),
         PrinterModel.X1C => new PrinterCapabilities(model, CameraStreamType.Rtsps, true, false, true, true, false, false),
         PrinterModel.X1E => new PrinterCapabilities(model, CameraStreamType.Rtsps, true, true, true, true, false, false),
+        PrinterModel.X2D => new PrinterCapabilities(model, CameraStreamType.Rtsps, true, true, true, true, true, false, false),
         PrinterModel.H2D => new PrinterCapabilities(model, CameraStreamType.Rtsps, true, true, true, true, true, false, true),
         PrinterModel.H2DPro => new PrinterCapabilities(model, CameraStreamType.Rtsps, true, true, true, true, true, false, true),
         PrinterModel.H2S => new PrinterCapabilities(model, CameraStreamType.Rtsps, true, true, true, true, false, false, true),

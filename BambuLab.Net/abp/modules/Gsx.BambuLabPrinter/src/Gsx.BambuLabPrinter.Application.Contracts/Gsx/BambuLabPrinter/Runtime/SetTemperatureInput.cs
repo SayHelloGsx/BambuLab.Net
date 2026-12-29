@@ -10,7 +10,7 @@ namespace Gsx.BambuLabPrinter.Runtime;
 public class SetTemperatureInput
 {
     /// <summary>
-    /// Target zone: "Bed", "Nozzle", or "Chamber".
+    /// Target zone: "Bed", "Nozzle", "RightNozzle", "LeftNozzle", or "Chamber".
     /// </summary>
     [Required]
     public string Target { get; set; } = "Bed";

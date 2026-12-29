@@ -40,15 +40,55 @@ public static class Extensions
             return NozzleTypeEnum.Unknown;
         }
 
-        return raw.Trim().ToLowerInvariant() switch
+        var normalized = raw.Trim().ToLowerInvariant();
+        switch (normalized)
         {
-            "stainless_steel" or "stainlesssteel" or "hs00" => NozzleTypeEnum.StainlessSteel,
-            "hardened_steel" or "hardenedsteel" or "hh00" => NozzleTypeEnum.HardenedSteel,
-            "tungsten_carbide" or "tungstencarbide" => NozzleTypeEnum.TungstenCarbide,
-            "brass" => NozzleTypeEnum.Brass,
-            "e3d" or "e3d_high_flow" => NozzleTypeEnum.E3DHighFlow,
-            _ => NozzleTypeEnum.Unknown
-        };
+            case "stainless_steel":
+            case "stainlesssteel":
+            case "high_flow_stainless_steel":
+            case "hs00":
+            case "hh00":
+                return NozzleTypeEnum.StainlessSteel;
+            case "hardened_steel":
+            case "hardenedsteel":
+            case "high_flow_hardened_steel":
+            case "hs01":
+            case "hh01":
+                return NozzleTypeEnum.HardenedSteel;
+            case "tungsten_carbide":
+            case "tungstencarbide":
+            case "high_flow_tungsten_carbide":
+            case "hs05":
+            case "hh05":
+            case "hn05":
+                return NozzleTypeEnum.TungstenCarbide;
+            case "brass":
+                return NozzleTypeEnum.Brass;
+            case "e3d":
+            case "e3d_high_flow":
+                return NozzleTypeEnum.E3DHighFlow;
+        }
+
+        // Bambu 4-char nozzle type codes (e.g. HS00, HS01, HH01, HE01, HS05):
+        // normalized[1] = flow type ('s' standard, 'h'/'e' high flow, 'u' TPU high flow);
+        // normalized[2..4] = material ("00" stainless steel, "01" hardened steel, "05" tungsten carbide).
+        if (normalized.Length >= 4)
+        {
+            if (normalized[1] == 'e')
+            {
+                return NozzleTypeEnum.E3DHighFlow;
+            }
+
+            return normalized.Substring(2, 2) switch
+            {
+                "00" => NozzleTypeEnum.StainlessSteel,
+                "01" => NozzleTypeEnum.HardenedSteel,
+                "05" => NozzleTypeEnum.TungstenCarbide,
+                _ => NozzleTypeEnum.Unknown
+            };
+        }
+
+        return NozzleTypeEnum.Unknown;
     }
 
     public static string GetDescription(this NozzleTypeEnum nozzleType) => nozzleType switch

@@ -32,9 +32,20 @@ public sealed class ConcurrentFakePrinter : IPrinter
     public ConcurrentFakePrinter(BambuPrinterOptions options)
     {
         _options = options;
-        _state = PrinterStateSnapshot.CreateInitial(options.Serial, options.KnownModel) with
+        var initial = PrinterStateSnapshot.CreateInitial(options.Serial, options.KnownModel);
+        var isDual = initial.Info.Capabilities.SupportsDualExtruder;
+        _state = initial with
         {
-            Temperatures = new TemperatureState(215.5f, 220f, null, null, 60f, 60f, 38f, null),
+            Temperatures = new TemperatureState(
+                215.5f,
+                220f,
+                isDual ? 240.5f : null,
+                isDual ? 245f : null,
+                60f,
+                60f,
+                38f,
+                null,
+                isDual ? 1 : null),
             PrintJob = new PrintJobState(
                 GcodeStateEnum.RUNNING,
                 PrintStatusEnum.PRINTING,
@@ -52,7 +63,9 @@ public sealed class ConcurrentFakePrinter : IPrinter
                 0.4f,
                 NozzleTypeEnum.HardenedSteel,
                 Array.Empty<PrintableObjectInfo>(),
-                Array.Empty<int>())
+                Array.Empty<int>(),
+                isDual ? 0.2f : null,
+                isDual ? NozzleTypeEnum.StainlessSteel : null)
         };
     }
 
@@ -220,6 +233,8 @@ public sealed class ConcurrentFakePrinter : IPrinter
     public Task<float> GetBedTemperature() => Task.FromResult(_state.Temperatures.BedTemp);
     public Task<float> GetNozzleTemperatureAsync() => Task.FromResult(_state.Temperatures.NozzleTemp);
     public Task<float?> GetNozzleTemperatureTargetAsync() => Task.FromResult(_state.Temperatures.NozzleTargetTemp);
+    public Task<float?> GetSecondaryNozzleTemperatureAsync() => Task.FromResult(_state.Temperatures.SecondaryNozzleTemp);
+    public Task<float?> GetSecondaryNozzleTemperatureTargetAsync() => Task.FromResult(_state.Temperatures.SecondaryNozzleTargetTemp);
     public Task<int> CurrentLayerNumAsync() => Task.FromResult(_state.PrintJob.CurrentLayer);
     public Task<int> TotalLayerNumAsync() => Task.FromResult(_state.PrintJob.TotalLayers);
     public Task<int?> GetGcodeFilePreparePercentageAsync() => Task.FromResult(_state.PrintJob.GcodeFilePreparePercent);
@@ -278,6 +293,11 @@ public sealed class ConcurrentFakePrinter : IPrinter
 
     public Task<bool> SetBedTemperatureAsync(int temperature, CancellationToken cancellationToken = default) { ExecutedActions.Add($"BedTemp:{temperature}"); return Task.FromResult(true); }
     public Task<bool> SetNozzleTemperatureAsync(int temperature, CancellationToken cancellationToken = default) { ExecutedActions.Add($"NozzleTemp:{temperature}"); return Task.FromResult(true); }
+    public Task<bool> SetNozzleTemperatureAsync(int temperature, int? extruderIndex, CancellationToken cancellationToken = default)
+    {
+        ExecutedActions.Add(extruderIndex.HasValue ? $"NozzleTemp:T{extruderIndex.Value}:{temperature}" : $"NozzleTemp:{temperature}");
+        return Task.FromResult(true);
+    }
     public Task<bool> SetChamberTemperatureAsync(int temperature, CancellationToken cancellationToken = default) { ExecutedActions.Add($"ChamberTemp:{temperature}"); return Task.FromResult(true); }
     public Task<bool> SetFanSpeedAsync(FanType fanType, int percent, CancellationToken cancellationToken = default) { ExecutedActions.Add($"Fan:{fanType}:{percent}"); return Task.FromResult(true); }
     public Task<bool> SetPrintSpeedAsync(PrintSpeedEnum speedLevel, CancellationToken cancellationToken = default) { ExecutedActions.Add($"Speed:{speedLevel}"); return Task.FromResult(true); }

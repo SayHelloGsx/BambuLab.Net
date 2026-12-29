@@ -11,6 +11,7 @@
 <div class="bbl-workspace"
      id="BambuPrinterConsoleApp"
      data-device-id="@Model.Id"
+     data-dual-extruder="@Model.Device.SupportsDualExtruder.ToString().ToLowerInvariant()"
      data-can-control="@Model.CanControl.ToString().ToLowerInvariant()"
      data-can-files="@Model.CanManageFiles.ToString().ToLowerInvariant()"
      data-can-camera="@Model.CanViewCamera.ToString().ToLowerInvariant()">
@@ -174,16 +175,38 @@
                 </div>
 
                 <div class="d-flex flex-column gap-2 mb-3">
-                    <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light">
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light @(Model.Device.SupportsDualExtruder ? "" : "d-none")" id="LeftNozzleRow">
                         <div>
-                            <div class="small text-muted">@L["Console:LabelNozzleTemp"]</div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="small text-muted">@L["Console:LabelLeftNozzleTemp"]</span>
+                                <span class="bbl-hotend-badge d-none" id="BadgeLeftNozzleActive">@L["Console:BadgeActiveExtruder"]</span>
+                                <span class="small text-muted bbl-tabular d-none" id="MetaLeftNozzleSpec"></span>
+                            </div>
+                            <div class="fw-semibold bbl-tabular"><span id="ValLeftNozzleCur">--</span> °C / @L["Console:LabelTargetShort"] <span id="ValLeftNozzleTar">0</span> °C</div>
+                        </div>
+                        @if (Model.CanControl)
+                        {
+                            <div class="input-group input-group-sm" style="width: 145px;">
+                                <input type="number" class="form-control bbl-tabular" id="InputLeftNozzleTemp" min="0" max="350" value="220" />
+                                <button class="btn btn-outline-secondary" type="button" data-temp-target="LeftNozzle" data-temp-input="InputLeftNozzleTemp">@L["Common:Set"]</button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light" id="RightNozzleRow">
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="small text-muted" id="LabelPrimaryNozzleTemp">@L[Model.Device.SupportsDualExtruder ? "Console:LabelRightNozzleTemp" : "Console:LabelNozzleTemp"]</span>
+                                <span class="bbl-hotend-badge d-none" id="BadgeRightNozzleActive">@L["Console:BadgeActiveExtruder"]</span>
+                                <span class="small text-muted bbl-tabular d-none" id="MetaRightNozzleSpec"></span>
+                            </div>
                             <div class="fw-semibold bbl-tabular"><span id="ValNozzleCur">--</span> °C / @L["Console:LabelTargetShort"] <span id="ValNozzleTar">0</span> °C</div>
                         </div>
                         @if (Model.CanControl)
                         {
                             <div class="input-group input-group-sm" style="width: 145px;">
-                                <input type="number" class="form-control bbl-tabular" id="InputNozzleTemp" min="0" max="320" value="220" />
-                                <button class="btn btn-outline-secondary" type="button" data-temp-target="Nozzle">@L["Common:Set"]</button>
+                                <input type="number" class="form-control bbl-tabular" id="InputNozzleTemp" min="0" max="350" value="220" />
+                                <button class="btn btn-outline-secondary" type="button" id="BtnSetPrimaryNozzleTemp" data-temp-target="@(Model.Device.SupportsDualExtruder ? "RightNozzle" : "Nozzle")" data-temp-input="InputNozzleTemp">@L["Common:Set"]</button>
                             </div>
                         }
                     </div>

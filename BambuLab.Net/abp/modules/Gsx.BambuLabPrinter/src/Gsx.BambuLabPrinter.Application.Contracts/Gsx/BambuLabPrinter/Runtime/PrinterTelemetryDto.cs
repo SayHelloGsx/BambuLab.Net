@@ -19,6 +19,8 @@ public class PrinterTelemetryDto
     public bool IsPrinterOnline { get; set; }
     public bool CanUseLocalFtps { get; set; }
     public bool CanUseLocalCamera { get; set; }
+    public bool SupportsDualExtruder { get; set; }
+    public int? ActiveExtruderIndex { get; set; }
 
     public string FirmwareVersion { get; set; } = string.Empty;
     public int? WifiSignalDbm { get; set; }
@@ -27,6 +29,8 @@ public class PrinterTelemetryDto
 
     public float NozzleTemp { get; set; }
     public float? NozzleTargetTemp { get; set; }
+    public float? LeftNozzleTemp { get; set; }
+    public float? LeftNozzleTargetTemp { get; set; }
     public float BedTemp { get; set; }
     public float? BedTargetTemp { get; set; }
     public float? ChamberTemp { get; set; }
@@ -49,6 +53,8 @@ public class PrinterTelemetryDto
     public int? SpeedMagnitudePercent { get; set; }
     public float NozzleDiameter { get; set; }
     public string NozzleType { get; set; } = string.Empty;
+    public float? LeftNozzleDiameter { get; set; }
+    public string? LeftNozzleType { get; set; }
     public List<int> SkippedObjectIds { get; set; } = new();
 
     public string ChamberLight { get; set; } = "Unknown";

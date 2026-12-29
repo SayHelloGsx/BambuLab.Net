@@ -20,4 +20,12 @@ public sealed record PrintJobState(
     float NozzleDiameter,
     NozzleTypeEnum NozzleType,
     IReadOnlyList<PrintableObjectInfo> PrintableObjects,
-    IReadOnlyList<int> SkippedObjectIds);
+    IReadOnlyList<int> SkippedObjectIds,
+    float? SecondaryNozzleDiameter = null,
+    NozzleTypeEnum? SecondaryNozzleType = null)
+{
+    public float RightNozzleDiameter => NozzleDiameter;
+    public NozzleTypeEnum RightNozzleType => NozzleType;
+    public float? LeftNozzleDiameter => SecondaryNozzleDiameter;
+    public NozzleTypeEnum? LeftNozzleType => SecondaryNozzleType;
+}

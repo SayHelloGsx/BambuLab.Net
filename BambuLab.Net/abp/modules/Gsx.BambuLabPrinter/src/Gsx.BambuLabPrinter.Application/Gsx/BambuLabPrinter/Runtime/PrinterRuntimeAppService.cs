@@ -194,6 +194,14 @@ public class PrinterRuntimeAppService : BambuLabPrinterAppServiceBase, IPrinterR
                 case "nozzle":
                     await printer.SetNozzleTemperatureAsync(input.Temperature, ct);
                     break;
+                case "rightnozzle":
+                case "nozzle0":
+                    await printer.SetNozzleTemperatureAsync(input.Temperature, extruderIndex: 0, ct);
+                    break;
+                case "leftnozzle":
+                case "nozzle1":
+                    await printer.SetNozzleTemperatureAsync(input.Temperature, extruderIndex: 1, ct);
+                    break;
                 case "chamber":
                     await printer.SetChamberTemperatureAsync(input.Temperature, ct);
                     break;

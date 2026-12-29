@@ -34,6 +34,7 @@ public interface IPrinterOperator : IAsyncDisposable
 
     Task<bool> SetBedTemperatureAsync(int temperature, CancellationToken cancellationToken = default);
     Task<bool> SetNozzleTemperatureAsync(int temperature, CancellationToken cancellationToken = default);
+    Task<bool> SetNozzleTemperatureAsync(int temperature, int? extruderIndex, CancellationToken cancellationToken = default);
     Task<bool> SetChamberTemperatureAsync(int temperature, CancellationToken cancellationToken = default);
     Task<bool> SetFanSpeedAsync(FanType fanType, int percent, CancellationToken cancellationToken = default);
     Task<bool> SetPrintSpeedAsync(PrintSpeedEnum speedLevel, CancellationToken cancellationToken = default);

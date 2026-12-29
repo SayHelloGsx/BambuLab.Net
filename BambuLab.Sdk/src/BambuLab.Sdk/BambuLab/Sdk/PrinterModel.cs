@@ -16,5 +16,6 @@ public enum PrinterModel
     H2D = 9,
     H2DPro = 10,
     H2S = 11,
-    H2C = 12
+    H2C = 12,
+    X2D = 13
 }
