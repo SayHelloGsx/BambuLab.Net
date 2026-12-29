@@ -8,6 +8,7 @@ public enum PrinterNotificationTriggerState
     Finish = 4,
     Failed = 5,
     Idle = 6,
+    PrintProgress = 7,
     Online = 10,
     Offline = 11,
     HmsFault = 12

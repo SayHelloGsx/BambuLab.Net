@@ -80,6 +80,7 @@ public static class BambuLabPrinterDbContextModelCreatingExtensions
             b.Property(p => p.CultureName).HasMaxLength(DeviceNotificationConsts.MaxCultureNameLength);
             b.Property(p => p.ActiveScheduleCron).HasMaxLength(DeviceNotificationConsts.MaxActiveScheduleCronLength);
             b.Property(p => p.TimeZoneId).HasMaxLength(DeviceNotificationConsts.MaxTimeZoneIdLength);
+            b.Property(p => p.ProgressThresholds).HasMaxLength(DeviceNotificationConsts.MaxProgressThresholdsLength);
 
             b.HasIndex(p => new { p.DeviceId, p.TriggerState, p.ProviderName }).IsUnique();
         });

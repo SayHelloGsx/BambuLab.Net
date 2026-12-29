@@ -178,7 +178,8 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     spec.ParametersJson,
                     spec.CultureName,
                     spec.ActiveScheduleCron,
-                    spec.TimeZoneId);
+                    spec.TimeZoneId,
+                    spec.ProgressThresholds);
             }
             else
             {
@@ -192,7 +193,8 @@ public class Device : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     spec.ParametersJson,
                     spec.CultureName,
                     spec.ActiveScheduleCron,
-                    spec.TimeZoneId));
+                    spec.TimeZoneId,
+                    spec.ProgressThresholds));
             }
         }
     }

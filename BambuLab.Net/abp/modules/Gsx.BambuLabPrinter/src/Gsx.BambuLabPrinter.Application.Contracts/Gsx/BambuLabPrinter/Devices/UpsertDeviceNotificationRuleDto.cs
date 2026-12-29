@@ -32,6 +32,8 @@ public class UpsertDeviceNotificationRuleDto : IValidatableObject
     [StringLength(DeviceNotificationConsts.MaxTimeZoneIdLength)]
     public string? TimeZoneId { get; set; }
 
+    public List<int>? ProgressThresholds { get; set; }
+
     public Dictionary<string, string>? Parameters { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -80,6 +82,32 @@ public class UpsertDeviceNotificationRuleDto : IValidatableObject
                     ? localizer["Notification:InvalidTimeZoneId", rawTz].Value
                     : $"Unsupported or invalid timezone ID: '{rawTz}'.";
                 yield return new ValidationResult(message, new[] { nameof(TimeZoneId) });
+            }
+        }
+
+        if (TriggerState == PrinterNotificationTriggerState.PrintProgress)
+        {
+            if (ProgressThresholds is { Count: > 0 })
+            {
+                foreach (var pct in ProgressThresholds)
+                {
+                    if (pct < PrintProgressThresholdHelper.MinPercent || pct > PrintProgressThresholdHelper.MaxPercent)
+                    {
+                        var message = localizer != null
+                            ? localizer["Notification:InvalidProgressThreshold", pct].Value
+                            : $"Invalid print progress percentage '{pct}' (must be an integer between 1 and 100).";
+                        yield return new ValidationResult(message, new[] { nameof(ProgressThresholds) });
+                        yield break;
+                    }
+                }
+            }
+
+            if (IsEnabled && !PrintProgressThresholdHelper.TryNormalize(ProgressThresholds, out _, out _))
+            {
+                var message = localizer != null
+                    ? localizer["Notification:ProgressThresholdsRequired"].Value
+                    : "Please add at least one print progress percentage between 1% and 100%.";
+                yield return new ValidationResult(message, new[] { nameof(ProgressThresholds) });
             }
         }
     }

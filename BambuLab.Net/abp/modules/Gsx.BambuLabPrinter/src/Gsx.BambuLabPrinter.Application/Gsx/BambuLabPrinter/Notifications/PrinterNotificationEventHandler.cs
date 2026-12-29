@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using BambuLab.Sdk;
 using Gsx.BambuLabPrinter.Devices;
@@ -19,6 +20,7 @@ namespace Gsx.BambuLabPrinter.Notifications;
 
 public class PrinterNotificationEventHandler :
     IDistributedEventHandler<PrinterStatusChangedEto>,
+    IDistributedEventHandler<PrinterProgressReachedEto>,
     IDistributedEventHandler<PrinterOnlineStateChangedEto>,
     IDistributedEventHandler<PrinterHmsFaultEto>,
     ITransientDependency
@@ -128,6 +130,38 @@ public class PrinterNotificationEventHandler :
             occurredAtUtc: NormalizeUtc(eventData.OccurredAtUtc));
     }
 
+    public virtual async Task HandleEventAsync(PrinterProgressReachedEto eventData)
+    {
+        if (eventData.ProgressPercent <= 0 ||
+            eventData.ProgressPercent <= eventData.PreviousProgressPercent)
+        {
+            return;
+        }
+
+        await DispatchRulesAsync(
+            eventData.TenantId,
+            eventData.DeviceId,
+            eventData.OwnerId,
+            eventData.DeviceName,
+            eventData.Serial,
+            PrinterNotificationTriggerState.PrintProgress,
+            previousState: string.IsNullOrWhiteSpace(eventData.CurrentGcodeState)
+                ? nameof(GcodeStateEnum.RUNNING)
+                : eventData.CurrentGcodeState,
+            currentState: nameof(PrinterNotificationTriggerState.PrintProgress),
+            currentStage: string.IsNullOrWhiteSpace(eventData.CurrentStage) ? "-" : eventData.CurrentStage,
+            fileName: eventData.FileName,
+            progressPercent: eventData.ProgressPercent,
+            faultCodes: Array.Empty<string>(),
+            occurredAtUtc: NormalizeUtc(eventData.OccurredAtUtc),
+            ruleFilter: rule =>
+            {
+                var thresholds = rule.GetProgressThresholdPercentages();
+                return thresholds.Count > 0 &&
+                       thresholds.Any(t => t > eventData.PreviousProgressPercent && t <= eventData.ProgressPercent);
+            });
+    }
+
     private async Task DispatchRulesAsync(
         Guid? tenantId,
         Guid deviceId,
@@ -141,7 +175,8 @@ public class PrinterNotificationEventHandler :
         string? fileName,
         int? progressPercent,
         IReadOnlyList<string> faultCodes,
-        DateTime occurredAtUtc)
+        DateTime occurredAtUtc,
+        Func<DeviceNotificationRule, bool>? ruleFilter = null)
     {
         List<DeviceNotificationRule> rules;
         string? defaultLanguage = null;
@@ -150,12 +185,17 @@ public class PrinterNotificationEventHandler :
         using (var uow = _unitOfWorkManager.Begin(requiresNew: true, isTransactional: false))
         {
             rules = await _deviceRepository.GetEnabledNotificationRulesAsync(deviceId, triggerState);
-            if (rules.Exists(r => !IsUsableCultureName(r.CultureName)))
+            if (ruleFilter != null && rules.Count > 0)
+            {
+                rules = rules.FindAll(r => ruleFilter(r));
+            }
+
+            if (rules.Count > 0 && rules.Exists(r => !IsUsableCultureName(r.CultureName)))
             {
                 defaultLanguage = await _settingProvider.GetOrNullAsync(LocalizationSettingNames.DefaultLanguage);
             }
 
-            if (rules.Exists(r => !r.IsAllDay && string.IsNullOrWhiteSpace(r.TimeZoneId)))
+            if (rules.Count > 0 && rules.Exists(r => !r.IsAllDay && string.IsNullOrWhiteSpace(r.TimeZoneId)))
             {
                 configuredTimeZone = await _settingProvider.GetOrNullAsync(TimingSettingNames.TimeZone);
             }

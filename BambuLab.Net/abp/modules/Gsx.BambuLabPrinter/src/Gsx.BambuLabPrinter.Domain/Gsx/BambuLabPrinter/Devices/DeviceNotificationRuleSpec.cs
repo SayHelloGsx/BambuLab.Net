@@ -13,4 +13,5 @@ public sealed record DeviceNotificationRuleSpec(
     string? ParametersJson,
     string? CultureName = null,
     string? ActiveScheduleCron = null,
-    string? TimeZoneId = null);
+    string? TimeZoneId = null,
+    string? ProgressThresholds = null);

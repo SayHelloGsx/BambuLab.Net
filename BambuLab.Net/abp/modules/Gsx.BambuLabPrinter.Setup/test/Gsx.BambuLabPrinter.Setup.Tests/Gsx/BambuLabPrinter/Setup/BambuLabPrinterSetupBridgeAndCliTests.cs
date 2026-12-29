@@ -207,6 +207,7 @@ public class BambuLabPrinterSetupBridgeAndCliTests : AbpIntegratedTest<BambuLabP
             sqliteMigrations.ShouldContain(m => m.EndsWith("_InitialSqlite", StringComparison.Ordinal));
             sqliteMigrations.ShouldContain(m => m.EndsWith("_AddNotificationRuleCultureNameSqlite", StringComparison.Ordinal));
             sqliteMigrations.ShouldContain(m => m.EndsWith("_AddNotificationRuleScheduleCronAndTimeZoneSqlite", StringComparison.Ordinal));
+            sqliteMigrations.ShouldContain(m => m.EndsWith("_AddNotificationRuleProgressThresholdsSqlite", StringComparison.Ordinal));
             sqliteMigrations.ShouldNotContain(m => m.Contains("PostgreSql", StringComparison.OrdinalIgnoreCase));
 
             await sqliteProvider.InitializeSchemaAsync(sqliteCtx);
@@ -219,12 +220,12 @@ public class BambuLabPrinterSetupBridgeAndCliTests : AbpIntegratedTest<BambuLabP
             await using var historyCmd = checkConn.CreateCommand();
             historyCmd.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory;";
             var appliedCount = Convert.ToInt32(await historyCmd.ExecuteScalarAsync());
-            appliedCount.ShouldBe(3);
+            appliedCount.ShouldBe(4);
 
             await using var colCmd = checkConn.CreateCommand();
-            colCmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('BambuLabPrinterDeviceNotificationRules') WHERE name IN ('CultureName', 'ActiveScheduleCron', 'TimeZoneId');";
+            colCmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('BambuLabPrinterDeviceNotificationRules') WHERE name IN ('CultureName', 'ActiveScheduleCron', 'TimeZoneId', 'ProgressThresholds');";
             var matchingCols = Convert.ToInt32(await colCmd.ExecuteScalarAsync());
-            matchingCols.ShouldBe(3);
+            matchingCols.ShouldBe(4);
         }
 
         // 2. PostgreSQL provider resolves Unified.Migrations.PostgreSql cleanly without seeing SQLite migrations
@@ -242,6 +243,7 @@ public class BambuLabPrinterSetupBridgeAndCliTests : AbpIntegratedTest<BambuLabP
             var pgMigrations = pgCtx.Database.GetMigrations().ToList();
             pgMigrations.ShouldContain(m => m.EndsWith("_InitialPostgreSql", StringComparison.Ordinal));
             pgMigrations.ShouldContain(m => m.EndsWith("_AddNotificationRuleScheduleCronAndTimeZonePostgreSql", StringComparison.Ordinal));
+            pgMigrations.ShouldContain(m => m.EndsWith("_AddNotificationRuleProgressThresholdsPostgreSql", StringComparison.Ordinal));
             pgMigrations.ShouldNotContain(m => m.Contains("Sqlite", StringComparison.OrdinalIgnoreCase));
 
             var pgMigrationSql = pgCtx.GetService<IMigrator>().GenerateScript();
@@ -249,6 +251,7 @@ public class BambuLabPrinterSetupBridgeAndCliTests : AbpIntegratedTest<BambuLabP
             pgMigrationSql.ShouldContain("\"CultureName\" character varying(32)");
             pgMigrationSql.ShouldContain("\"ActiveScheduleCron\" character varying(256)");
             pgMigrationSql.ShouldContain("\"TimeZoneId\" character varying(64)");
+            pgMigrationSql.ShouldContain("\"ProgressThresholds\" character varying(512)");
             pgMigrationSql.ShouldContain("\"__EFMigrationsHistory\"");
         }
     }

@@ -133,6 +133,41 @@ public sealed class ConcurrentFakePrinter : IPrinter
         }
     }
 
+    public async Task TriggerProgressUpdateAsync(
+        int? progressPercent,
+        GcodeStateEnum gcodeState = GcodeStateEnum.RUNNING,
+        PrintStatusEnum stage = PrintStatusEnum.PRINTING,
+        string? fileName = null,
+        string? subtaskName = null,
+        string? taskId = null)
+    {
+        var prevState = _state.PrintJob.GcodeState;
+        var prevStage = _state.PrintJob.CurrentStage;
+
+        _state = _state with
+        {
+            PrintJob = _state.PrintJob with
+            {
+                ProgressPercent = progressPercent,
+                GcodeState = gcodeState,
+                CurrentStage = stage,
+                FileName = fileName ?? _state.PrintJob.FileName,
+                SubtaskName = subtaskName ?? _state.PrintJob.SubtaskName,
+                TaskId = taskId ?? _state.PrintJob.TaskId
+            }
+        };
+
+        if (OnStateChanged != null)
+        {
+            await OnStateChanged.Invoke(_state);
+        }
+
+        if ((prevState != gcodeState || prevStage != stage) && OnPrintStatusChanged != null)
+        {
+            await OnPrintStatusChanged.Invoke(stage, gcodeState);
+        }
+    }
+
     public async Task TriggerHmsErrorsAsync(IReadOnlyList<HmsErrorEntry> errors)
     {
         _state = _state with

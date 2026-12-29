@@ -45,6 +45,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
     {
         PrinterNotificationTriggerState.Prepare,
         PrinterNotificationTriggerState.Running,
+        PrinterNotificationTriggerState.PrintProgress,
         PrinterNotificationTriggerState.Pause,
         PrinterNotificationTriggerState.Finish,
         PrinterNotificationTriggerState.Failed,
@@ -340,6 +341,22 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
                     serverDefaultTimeZoneId);
             }
 
+            string? resolvedProgressThresholds = null;
+            if (item.TriggerState == PrinterNotificationTriggerState.PrintProgress)
+            {
+                if (item.ProgressThresholds is { Count: > 0 })
+                {
+                    if (!PrintProgressThresholdHelper.TryNormalize(item.ProgressThresholds, out _, out resolvedProgressThresholds))
+                    {
+                        throw new BusinessException(BambuLabPrinterErrorCodes.Devices.InvalidNotificationProgressThresholds);
+                    }
+                }
+                else if (item.IsEnabled)
+                {
+                    throw new BusinessException(BambuLabPrinterErrorCodes.Devices.InvalidNotificationProgressThresholds);
+                }
+            }
+
             specs.Add(new DeviceNotificationRuleSpec(
                 item.TriggerState,
                 provider.Name,
@@ -348,7 +365,8 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
                 parametersJson,
                 resolvedCultureName,
                 item.ActiveScheduleCron,
-                resolvedTimeZoneId));
+                resolvedTimeZoneId,
+                resolvedProgressThresholds));
         }
 
         if (!string.Equals(device.ConcurrencyStamp, input.ConcurrencyStamp, StringComparison.Ordinal))
@@ -382,7 +400,17 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
         var sampleFile = !string.IsNullOrWhiteSpace(telemetry.SubtaskName)
             ? telemetry.SubtaskName
             : (!string.IsNullOrWhiteSpace(telemetry.FileName) ? telemetry.FileName : "sample_benchy.3mf");
-        var sampleProgress = telemetry.ProgressPercent ?? 68;
+        int sampleProgress;
+        if (input.TriggerState == PrinterNotificationTriggerState.PrintProgress &&
+            PrintProgressThresholdHelper.TryNormalize(input.ProgressThresholds, out var normalizedThresholds, out _) &&
+            normalizedThresholds.Count > 0)
+        {
+            sampleProgress = normalizedThresholds[0];
+        }
+        else
+        {
+            sampleProgress = telemetry.ProgressPercent ?? 68;
+        }
         var sampleStage = !string.IsNullOrWhiteSpace(telemetry.CurrentStage) && telemetry.CurrentStage != "UNKNOWN"
             ? telemetry.CurrentStage
             : "PRINTING";
@@ -482,6 +510,7 @@ public class DeviceAppService : BambuLabPrinterAppServiceBase, IDeviceAppService
                 CultureName = r.CultureName,
                 ActiveScheduleCron = r.ActiveScheduleCron,
                 TimeZoneId = r.TimeZoneId,
+                ProgressThresholds = r.GetProgressThresholdPercentages().ToList(),
                 Parameters = PrinterNotificationTemplateRenderer.DeserializeParameters(r.ParametersJson)
             })
             .ToList();

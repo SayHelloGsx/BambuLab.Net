@@ -6,6 +6,8 @@
         const DEFAULT_START_TIME = '08:00';
         const DEFAULT_END_TIME = '22:00';
         const DEFAULT_CRON = '* 8-21 * * *';
+        const PRINT_PROGRESS_STATE = 7;
+        const DEFAULT_PROGRESS_THRESHOLDS = [25, 50, 75];
 
         const COMMON_TIMEZONES = [
             'Asia/Shanghai',
@@ -111,6 +113,118 @@
 
         function ruleKey(state, providerName) {
             return `${state}::${String(providerName).toLowerCase()}`;
+        }
+
+        function isPrintProgressState(stateOrMeta) {
+            if (stateOrMeta && typeof stateOrMeta === 'object') {
+                return stateOrMeta.state === PRINT_PROGRESS_STATE || stateOrMeta.stateCode === 'PrintProgress';
+            }
+            return parseStateValue(stateOrMeta) === PRINT_PROGRESS_STATE || stateOrMeta === 'PrintProgress';
+        }
+
+        function normalizeProgressThresholds(values) {
+            if (!Array.isArray(values)) {
+                return [];
+            }
+            const unique = new Set();
+            values.forEach(v => {
+                const num = Number(v);
+                if (Number.isInteger(num) && num >= 1 && num <= 100) {
+                    unique.add(num);
+                }
+            });
+            return Array.from(unique).sort((a, b) => a - b);
+        }
+
+        function parseProgressThresholdsInput(rawText) {
+            if (!rawText || typeof rawText !== 'string') {
+                return { ok: true, values: [] };
+            }
+            const tokens = rawText
+                .split(/[,;，；、\s]+/)
+                .map(s => s.trim())
+                .filter(Boolean);
+
+            if (tokens.length === 0) {
+                return { ok: true, values: [] };
+            }
+
+            const parsed = [];
+            for (const rawToken of tokens) {
+                const cleaned = rawToken.endsWith('%')
+                    ? rawToken.slice(0, -1).trim()
+                    : rawToken;
+                if (!/^\d+$/.test(cleaned)) {
+                    return { ok: false, invalidToken: rawToken };
+                }
+                const num = Number(cleaned);
+                if (!Number.isInteger(num) || num < 1 || num > 100) {
+                    return { ok: false, invalidToken: rawToken };
+                }
+                parsed.push(num);
+            }
+
+            return { ok: true, values: normalizeProgressThresholds(parsed) };
+        }
+
+        function renderProgressThresholdTagsHtml(thresholds) {
+            const list = normalizeProgressThresholds(thresholds);
+            if (list.length === 0) {
+                return `<span class="small text-muted fst-italic">${escapeHtml(l('Notification:ProgressThresholdsEmpty'))}</span>`;
+            }
+
+            return list.map(pct => `<span class="bbl-notify-progress-tag bbl-tabular">
+                <span>${pct}%</span>
+                <button type="button"
+                        class="bbl-notify-progress-tag-remove"
+                        data-remove-progress="${pct}"
+                        aria-label="${escapeHtml(l('Common:Remove'))} ${pct}%">&times;</button>
+            </span>`).join('');
+        }
+
+        function refreshBoxProgressTagsDom(box, entry) {
+            if (!box || !entry) {
+                return;
+            }
+            const tagsContainer = box.querySelector('.bbl-notify-progress-tags');
+            if (tagsContainer) {
+                tagsContainer.innerHTML = renderProgressThresholdTagsHtml(entry.progressThresholds);
+            }
+        }
+
+        function commitProgressInputFromBox(box, notifyOnError) {
+            if (!box) {
+                return true;
+            }
+            const state = parseStateValue(box.dataset.state);
+            const provider = box.dataset.provider;
+            const entry = draftRules.get(ruleKey(state, provider));
+            const inputEl = box.querySelector('.bbl-notify-progress-input');
+            if (!entry || !inputEl) {
+                return true;
+            }
+
+            const raw = (inputEl.value || '').trim();
+            if (!raw) {
+                entry.pendingProgressInput = '';
+                return true;
+            }
+
+            const parsed = parseProgressThresholdsInput(raw);
+            if (!parsed.ok) {
+                entry.pendingProgressInput = raw;
+                if (notifyOnError) {
+                    inputEl.focus();
+                    abp.notify.warn(l('Notification:InvalidProgressThreshold', parsed.invalidToken));
+                }
+                return false;
+            }
+
+            entry.progressThresholds = normalizeProgressThresholds((entry.progressThresholds || []).concat(parsed.values));
+            entry.pendingProgressInput = '';
+            inputEl.value = '';
+            refreshBoxProgressTagsDom(box, entry);
+            return true;
         }
 
         function parseHhMm(raw) {
@@ -439,6 +553,11 @@
                     entry.timeZoneId = tzEl.value;
                 }
 
+                const progressInpEl = box.querySelector('.bbl-notify-progress-input');
+                if (progressInpEl) {
+                    entry.pendingProgressInput = progressInpEl.value;
+                }
+
                 const params = {};
                 box.querySelectorAll('.bbl-notify-param-input').forEach(inp => {
                     const pKey = inp.dataset.paramKey;
@@ -703,6 +822,51 @@
                 }).join('') + `</div>`;
             }
 
+            let progressThresholdsHtml = '';
+            if (isPrintProgressState(st)) {
+                const thresholds = normalizeProgressThresholds(rule.progressThresholds || []);
+                const pendingInput = rule.pendingProgressInput || '';
+                progressThresholdsHtml = `<div class="bbl-notify-progress-bar">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span class="small fw-semibold text-muted">${escapeHtml(l('Notification:ProgressThresholdsLabel'))} *</span>
+                        <div class="d-flex flex-wrap align-items-center gap-1">
+                            <button type="button" class="bbl-var-chip bbl-progress-preset" data-progress-preset="50">
+                                ${escapeHtml(l('Notification:ProgressPresetHalf'))}
+                            </button>
+                            <button type="button" class="bbl-var-chip bbl-progress-preset" data-progress-preset="25,50,75">
+                                ${escapeHtml(l('Notification:ProgressPresetQuarters'))}
+                            </button>
+                            <button type="button" class="bbl-var-chip bbl-progress-preset" data-progress-preset="20,40,60,80">
+                                ${escapeHtml(l('Notification:ProgressPresetFifths'))}
+                            </button>
+                            <button type="button" class="bbl-var-chip bbl-progress-preset" data-progress-preset="10,20,30,40,50,60,70,80,90">
+                                ${escapeHtml(l('Notification:ProgressPresetTenths'))}
+                            </button>
+                            <button type="button" class="bbl-var-chip bbl-progress-clear-btn text-danger">
+                                ${escapeHtml(l('Notification:ProgressThresholdsBtnClear'))}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="bbl-notify-progress-tags mt-2">
+                        ${renderProgressThresholdTagsHtml(thresholds)}
+                    </div>
+                    <div class="d-flex align-items-center gap-2 mt-2">
+                        <input type="text"
+                               inputmode="numeric"
+                               class="form-control form-control-sm bbl-tabular bbl-notify-progress-input"
+                               maxlength="256"
+                               placeholder="${escapeHtml(l('Notification:ProgressThresholdsInputPlaceholder'))}"
+                               value="${escapeHtml(pendingInput)}" />
+                        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0 bbl-btn-add-progress">
+                            ${escapeHtml(l('Notification:ProgressThresholdsBtnAdd'))}
+                        </button>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        ${escapeHtml(l('Notification:ProgressThresholdsHint'))}
+                    </div>
+                </div>`;
+            }
+
             return `<div class="bbl-notify-rule-box mt-3"
                          data-state="${st.state}"
                          data-provider="${escapeHtml(p.name)}">
@@ -719,6 +883,7 @@
                         ${escapeHtml(l('Notification:BtnTestSend'))}
                     </button>
                 </div>
+                ${progressThresholdsHtml}
                 ${activeTimeHtml}
                 ${paramsHtml}
                 ${contentEditorHtml}
@@ -839,6 +1004,51 @@
                     const entry = draftRules.get(ruleKey(st.state, p.name));
                     if (!entry || !entry.isEnabled) {
                         continue;
+                    }
+
+                    if (isPrintProgressState(st)) {
+                        const rawPending = (entry.pendingProgressInput || '').trim();
+                        if (rawPending) {
+                            const parsedPending = parseProgressThresholdsInput(rawPending);
+                            if (!parsedPending.ok) {
+                                if (selectedState !== st.state) {
+                                    selectedState = st.state;
+                                    renderStates();
+                                }
+                                const box = modalEl.querySelector(`.bbl-notify-rule-box[data-provider="${CSS.escape(p.name)}"]`);
+                                const progressInput = box ? box.querySelector('.bbl-notify-progress-input') : null;
+                                if (progressInput) {
+                                    progressInput.focus();
+                                }
+                                abp.notify.warn(`${st.displayName} · ${p.displayName}: ${l('Notification:InvalidProgressThreshold', parsedPending.invalidToken)}`);
+                                return false;
+                            }
+                            entry.progressThresholds = normalizeProgressThresholds((entry.progressThresholds || []).concat(parsedPending.values));
+                            entry.pendingProgressInput = '';
+                            if (selectedState === st.state) {
+                                const box = modalEl.querySelector(`.bbl-notify-rule-box[data-provider="${CSS.escape(p.name)}"]`);
+                                const progressInput = box ? box.querySelector('.bbl-notify-progress-input') : null;
+                                if (progressInput) {
+                                    progressInput.value = '';
+                                }
+                                refreshBoxProgressTagsDom(box, entry);
+                            }
+                        }
+
+                        entry.progressThresholds = normalizeProgressThresholds(entry.progressThresholds || []);
+                        if (entry.progressThresholds.length === 0) {
+                            if (selectedState !== st.state) {
+                                selectedState = st.state;
+                                renderStates();
+                            }
+                            const box = modalEl.querySelector(`.bbl-notify-rule-box[data-provider="${CSS.escape(p.name)}"]`);
+                            const progressInput = box ? box.querySelector('.bbl-notify-progress-input') : null;
+                            if (progressInput) {
+                                progressInput.focus();
+                            }
+                            abp.notify.warn(`${st.displayName} · ${p.displayName}: ${l('Notification:ProgressThresholdsRequired')}`);
+                            return false;
+                        }
                     }
 
                     const cronCheck = resolveEntryCronForSave(entry);
@@ -971,6 +1181,8 @@
                     activeEndTime: endVal,
                     cronExpression: cronExpr,
                     timeZoneId: r.timeZoneId || defaultTz,
+                    progressThresholds: normalizeProgressThresholds(r.progressThresholds || []),
+                    pendingProgressInput: '',
                     customTemplate: r.customTemplate || '',
                     parameters: Object.assign({}, r.parameters || {})
                 });
@@ -998,6 +1210,12 @@
         });
 
         modalEl.addEventListener('keydown', e => {
+            if (e.target && e.target.classList.contains('bbl-notify-progress-input') && e.key === 'Enter') {
+                e.preventDefault();
+                commitProgressInputFromBox(e.target.closest('.bbl-notify-rule-box'), true);
+                return;
+            }
+
             const tabBtn = e.target ? e.target.closest('.bbl-notify-tab-btn') : null;
             if (!tabBtn) {
                 return;
@@ -1072,9 +1290,14 @@
                     activeEndTime: DEFAULT_END_TIME,
                     cronExpression: DEFAULT_CRON,
                     timeZoneId: getDefaultTimeZoneId(),
+                    progressThresholds: isPrintProgressState(state) ? DEFAULT_PROGRESS_THRESHOLDS.slice() : [],
+                    pendingProgressInput: '',
                     customTemplate: '',
                     parameters: {}
                 };
+                if (e.target.checked && isPrintProgressState(state) && (!existing.progressThresholds || existing.progressThresholds.length === 0)) {
+                    existing.progressThresholds = DEFAULT_PROGRESS_THRESHOLDS.slice();
+                }
                 existing.isEnabled = e.target.checked;
                 draftRules.set(key, existing);
                 renderStates();
@@ -1158,6 +1381,75 @@
                 return;
             }
 
+            const addProgressBtn = e.target.closest('.bbl-btn-add-progress');
+            if (addProgressBtn) {
+                commitProgressInputFromBox(addProgressBtn.closest('.bbl-notify-rule-box'), true);
+                return;
+            }
+
+            const removeProgressBtn = e.target.closest('.bbl-notify-progress-tag-remove');
+            if (removeProgressBtn) {
+                const box = removeProgressBtn.closest('.bbl-notify-rule-box');
+                if (box) {
+                    syncDraftFromDom();
+                    const state = parseStateValue(box.dataset.state);
+                    const provider = box.dataset.provider;
+                    const entry = draftRules.get(ruleKey(state, provider));
+                    const targetPct = Number(removeProgressBtn.dataset.removeProgress);
+                    if (entry) {
+                        entry.progressThresholds = normalizeProgressThresholds(
+                            (entry.progressThresholds || []).filter(v => v !== targetPct)
+                        );
+                        refreshBoxProgressTagsDom(box, entry);
+                    }
+                }
+                return;
+            }
+
+            const progressPresetBtn = e.target.closest('.bbl-progress-preset');
+            if (progressPresetBtn) {
+                const box = progressPresetBtn.closest('.bbl-notify-rule-box');
+                if (box) {
+                    syncDraftFromDom();
+                    const state = parseStateValue(box.dataset.state);
+                    const provider = box.dataset.provider;
+                    const entry = draftRules.get(ruleKey(state, provider));
+                    const parsed = parseProgressThresholdsInput(progressPresetBtn.dataset.progressPreset || '');
+                    if (entry && parsed.ok) {
+                        entry.progressThresholds = parsed.values;
+                        entry.pendingProgressInput = '';
+                        const inputEl = box.querySelector('.bbl-notify-progress-input');
+                        if (inputEl) {
+                            inputEl.value = '';
+                        }
+                        refreshBoxProgressTagsDom(box, entry);
+                    }
+                }
+                return;
+            }
+
+            const clearProgressBtn = e.target.closest('.bbl-progress-clear-btn');
+            if (clearProgressBtn) {
+                const box = clearProgressBtn.closest('.bbl-notify-rule-box');
+                if (box) {
+                    syncDraftFromDom();
+                    const state = parseStateValue(box.dataset.state);
+                    const provider = box.dataset.provider;
+                    const entry = draftRules.get(ruleKey(state, provider));
+                    if (entry) {
+                        entry.progressThresholds = [];
+                        entry.pendingProgressInput = '';
+                        const inputEl = box.querySelector('.bbl-notify-progress-input');
+                        if (inputEl) {
+                            inputEl.value = '';
+                            inputEl.focus();
+                        }
+                        refreshBoxProgressTagsDom(box, entry);
+                    }
+                }
+                return;
+            }
+
             const presetBtn = e.target.closest('.bbl-cron-preset');
             if (presetBtn) {
                 const box = presetBtn.closest('.bbl-notify-rule-box');
@@ -1189,6 +1481,10 @@
 
             const testBtn = e.target.closest('.bbl-btn-test-notify');
             if (testBtn) {
+                const box = testBtn.closest('.bbl-notify-rule-box');
+                if (!commitProgressInputFromBox(box, true)) {
+                    return;
+                }
                 syncDraftFromDom();
                 const deviceId = document.getElementById('NotifyDeviceId').value;
                 const state = parseStateValue(testBtn.dataset.state);
@@ -1205,6 +1501,9 @@
                             triggerState: state,
                             providerName: providerName,
                             customTemplate: entry ? (entry.customTemplate || null) : null,
+                            progressThresholds: isPrintProgressState(state) && entry
+                                ? normalizeProgressThresholds(entry.progressThresholds || [])
+                                : null,
                             parameters: entry ? (entry.parameters || {}) : {}
                         })
                     });
@@ -1238,6 +1537,9 @@
                         isEnabled: true,
                         activeScheduleCron: resolved.cron,
                         timeZoneId: resolved.timeZoneId,
+                        progressThresholds: isPrintProgressState(rule.triggerState)
+                            ? normalizeProgressThresholds(rule.progressThresholds || [])
+                            : null,
                         customTemplate: rule.customTemplate && rule.customTemplate.trim() ? rule.customTemplate.trim() : null,
                         parameters: rule.parameters || {}
                     });

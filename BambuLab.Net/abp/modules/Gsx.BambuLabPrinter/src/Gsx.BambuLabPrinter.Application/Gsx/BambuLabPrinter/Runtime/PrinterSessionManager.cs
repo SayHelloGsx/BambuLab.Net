@@ -46,6 +46,12 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
         public bool OnlineBaselineLocked { get; set; }
         public bool? LastKnownOnlineState { get; set; }
         public HashSet<string> ActiveFaultCodes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public object ProgressSync { get; } = new();
+        public bool ProgressBaselineInitialized { get; set; }
+        public GcodeStateEnum LastObservedProgressGcodeState { get; set; } = GcodeStateEnum.UNKNOWN;
+        public string? ActiveProgressJobKey { get; set; }
+        public int LastProgressPercent { get; set; }
+        public int? CarryOverPercentOnReset { get; set; }
     }
 
     private readonly ConcurrentDictionary<string, ManagedSession> _sessions = new();
@@ -192,6 +198,7 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
 
             managed.LastKnownOnlineState = printer.IsPrinterOnline;
             managed.OnlineBaselineLocked = true;
+            SeedProgressBaseline(managed, printer.CurrentState);
 
             await CacheSnapshotAsync(managed, printer.CurrentState);
             return printer;
@@ -406,6 +413,178 @@ public class PrinterSessionManager : IPrinterSessionManager, ISingletonDependenc
     private async Task HandleStateChangedAsync(ManagedSession session, PrinterStateSnapshot snapshot)
     {
         await CacheSnapshotAsync(session, snapshot);
+        await EvaluateAndPublishProgressAsync(session, snapshot);
+    }
+
+    private static string? BuildProgressJobKey(PrintJobState job)
+    {
+        var task = job.TaskId?.Trim();
+        var subtask = job.SubtaskName?.Trim();
+        var file = job.FileName?.Trim();
+        if (string.IsNullOrEmpty(task) && string.IsNullOrEmpty(subtask) && string.IsNullOrEmpty(file))
+        {
+            return null;
+        }
+
+        return $"{task}|{subtask}|{file}";
+    }
+
+    private static void SeedProgressBaseline(ManagedSession session, PrinterStateSnapshot snapshot)
+    {
+        var job = snapshot.PrintJob;
+        var gs = job.GcodeState;
+        if (gs == GcodeStateEnum.UNKNOWN)
+        {
+            return;
+        }
+
+        lock (session.ProgressSync)
+        {
+            session.ProgressBaselineInitialized = true;
+            session.LastObservedProgressGcodeState = gs;
+            if (gs is GcodeStateEnum.RUNNING or GcodeStateEnum.PAUSE)
+            {
+                session.ActiveProgressJobKey = BuildProgressJobKey(job);
+                session.LastProgressPercent = Math.Clamp(job.ProgressPercent ?? 0, 0, 100);
+                session.CarryOverPercentOnReset = null;
+            }
+            else
+            {
+                session.ActiveProgressJobKey = null;
+                session.LastProgressPercent = 0;
+                session.CarryOverPercentOnReset = job.ProgressPercent is > 0
+                    ? Math.Clamp(job.ProgressPercent.Value, 0, 100)
+                    : null;
+            }
+        }
+    }
+
+    private async Task EvaluateAndPublishProgressAsync(ManagedSession session, PrinterStateSnapshot snapshot)
+    {
+        var job = snapshot.PrintJob;
+        var gs = job.GcodeState;
+        if (gs == GcodeStateEnum.UNKNOWN)
+        {
+            return;
+        }
+
+        int? publishPrev = null;
+        int? publishCurr = null;
+
+        lock (session.ProgressSync)
+        {
+            if (!session.ProgressBaselineInitialized)
+            {
+                SeedProgressBaseline(session, snapshot);
+                return;
+            }
+
+            var prevGs = session.LastObservedProgressGcodeState;
+            session.LastObservedProgressGcodeState = gs;
+
+            if (gs is GcodeStateEnum.RUNNING or GcodeStateEnum.PAUSE)
+            {
+                var jobKey = BuildProgressJobKey(job);
+                var jobKeyChanged = session.ActiveProgressJobKey != null &&
+                                    jobKey != null &&
+                                    !string.Equals(session.ActiveProgressJobKey, jobKey, StringComparison.Ordinal);
+
+                if (jobKeyChanged)
+                {
+                    session.LastProgressPercent = 0;
+                    session.CarryOverPercentOnReset = null;
+                }
+
+                if (!string.IsNullOrEmpty(jobKey))
+                {
+                    session.ActiveProgressJobKey = jobKey;
+                }
+
+                if (job.ProgressPercent.HasValue)
+                {
+                    var clamped = Math.Clamp(job.ProgressPercent.Value, 0, 100);
+                    if (session.CarryOverPercentOnReset.HasValue)
+                    {
+                        if (clamped < session.CarryOverPercentOnReset.Value)
+                        {
+                            session.CarryOverPercentOnReset = null;
+                        }
+                        else if (clamped == session.CarryOverPercentOnReset.Value)
+                        {
+                            return;
+                        }
+                        else
+                        {
+                            session.CarryOverPercentOnReset = null;
+                        }
+                    }
+
+                    if (clamped == 0)
+                    {
+                        session.LastProgressPercent = 0;
+                    }
+                    else if (clamped > session.LastProgressPercent)
+                    {
+                        publishPrev = session.LastProgressPercent;
+                        publishCurr = clamped;
+                        session.LastProgressPercent = clamped;
+                    }
+                }
+            }
+            else if (gs == GcodeStateEnum.FINISH)
+            {
+                if (prevGs is GcodeStateEnum.RUNNING or GcodeStateEnum.PAUSE && job.ProgressPercent.HasValue)
+                {
+                    var clamped = Math.Clamp(job.ProgressPercent.Value, 0, 100);
+                    if (!session.CarryOverPercentOnReset.HasValue && clamped > session.LastProgressPercent)
+                    {
+                        publishPrev = session.LastProgressPercent;
+                        publishCurr = clamped;
+                    }
+                }
+
+                session.ActiveProgressJobKey = null;
+                session.LastProgressPercent = 0;
+                session.CarryOverPercentOnReset = job.ProgressPercent is > 0
+                    ? Math.Clamp(job.ProgressPercent.Value, 0, 100)
+                    : null;
+            }
+            else
+            {
+                session.ActiveProgressJobKey = null;
+                session.LastProgressPercent = 0;
+                if (job.ProgressPercent is <= 0)
+                {
+                    session.CarryOverPercentOnReset = null;
+                }
+                else if (job.ProgressPercent.HasValue && prevGs is GcodeStateEnum.RUNNING or GcodeStateEnum.PAUSE or GcodeStateEnum.FINISH)
+                {
+                    session.CarryOverPercentOnReset = Math.Clamp(job.ProgressPercent.Value, 0, 100);
+                }
+            }
+        }
+
+        if (publishPrev.HasValue && publishCurr.HasValue)
+        {
+            var fileName = !string.IsNullOrWhiteSpace(job.SubtaskName) ? job.SubtaskName : job.FileName;
+            using (_currentTenant.Change(session.TenantId))
+            {
+                await _distributedEventBus.PublishAsync(new PrinterProgressReachedEto
+                {
+                    DeviceId = session.DeviceId,
+                    TenantId = session.TenantId,
+                    OwnerId = session.OwnerId,
+                    Serial = session.Serial,
+                    DeviceName = session.DeviceName,
+                    CurrentGcodeState = gs.ToString(),
+                    CurrentStage = job.CurrentStage.ToString(),
+                    PreviousProgressPercent = publishPrev.Value,
+                    ProgressPercent = publishCurr.Value,
+                    FileName = fileName,
+                    OccurredAtUtc = _clock.Now.ToUniversalTime()
+                }, onUnitOfWorkComplete: false);
+            }
+        }
     }
 
     private async Task CacheSnapshotAsync(ManagedSession session, PrinterStateSnapshot snapshot)

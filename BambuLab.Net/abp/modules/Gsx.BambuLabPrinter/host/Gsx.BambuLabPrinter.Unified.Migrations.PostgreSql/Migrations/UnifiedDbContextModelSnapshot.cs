@@ -17,7 +17,7 @@ partial class UnifiedDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225061742_AddNotificationRuleScheduleCronAndTimeZonePostgreSql";
+    public override string LastMigrationId => "20261229022221_AddNotificationRuleProgressThresholdsPostgreSql";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -258,6 +258,10 @@ partial class UnifiedDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("ParametersJson")
                     .HasMaxLength(4096)
                     .HasColumnType("character varying(4096)");
+
+                b.Property<string>("ProgressThresholds")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
 
                 b.Property<string>("ProviderName")
                     .IsRequired()

@@ -426,6 +426,56 @@
   margin-top: 0.8rem;
 }
 
+.bbl-notify-progress-bar {
+  background: var(--bbl-panel);
+  border: 1px solid var(--bbl-border);
+  border-radius: 6px;
+  padding: 0.75rem 0.9rem;
+  margin-top: 0.8rem;
+}
+
+.bbl-notify-progress-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+}
+
+.bbl-notify-progress-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.35rem 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--bbl-emerald-tint);
+  border: 1px solid #9be0b5;
+  color: #05682a;
+}
+
+.bbl-notify-progress-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #05682a;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bbl-notify-progress-tag-remove:hover {
+  background: rgba(5, 104, 42, 0.14);
+  color: var(--bbl-danger);
+}
+
 .bbl-notify-time-input {
   width: 128px;
   max-width: 100%;

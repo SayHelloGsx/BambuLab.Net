@@ -348,7 +348,8 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
         initialSettings.AutoConnect.ShouldBeFalse();
         initialSettings.AvailableProviders.ShouldContain(p => p.Name == "Console" && p.SupportsCustomContent);
         initialSettings.AvailableProviders.ShouldContain(p => p.Name == "FixedBuzz" && !p.SupportsCustomContent);
-        initialSettings.AvailableStates.Count.ShouldBe(9);
+        initialSettings.AvailableStates.Count.ShouldBe(10);
+        initialSettings.AvailableStates.ShouldContain(s => s.State == PrinterNotificationTriggerState.PrintProgress);
 
         var staleStamp = initialSettings.ConcurrencyStamp;
 
@@ -1105,5 +1106,165 @@ public abstract class BambuLabPrinterAppServiceAndConcurrency_Tests<TStartupModu
 
         await fakePrinter.TriggerFinishEventAsync();
         fakePrinter.ExecutedActions.ShouldContain("Light:False");
+    }
+
+    [Fact]
+    public async Task PrinterNotifications_Should_Dispatch_Multiple_PrintProgress_Thresholds_With_Baseline_And_JobReset()
+    {
+        var notifySink = GetRequiredService<CapturedPrinterNotificationSink>();
+        notifySink.Clear();
+
+        var dev = await _deviceAppService.CreateLanDeviceAsync(new CreateLanDeviceDto
+        {
+            Serial = "01P00A39188899",
+            Name = "Progress Milestone P1S",
+            ModelName = "C12",
+            ProductName = "P1S",
+            IpAddress = "192.168.1.189",
+            AccessCode = "99887766",
+            AutoConnect = true
+        });
+
+        var initial = await _deviceAppService.GetNotificationSettingsAsync(dev.Id);
+        initial.AvailableStates.ShouldContain(s => s.State == PrinterNotificationTriggerState.PrintProgress);
+
+        // 1. DTO validation rejects missing or out-of-range thresholds for enabled PrintProgress rules
+        await Should.ThrowAsync<AbpValidationException>(() =>
+            _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = initial.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.PrintProgress,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        ProgressThresholds = new List<int>()
+                    }
+                }
+            }));
+
+        await Should.ThrowAsync<AbpValidationException>(() =>
+            _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+            {
+                ConcurrencyStamp = initial.ConcurrencyStamp,
+                Rules = new List<UpsertDeviceNotificationRuleDto>
+                {
+                    new()
+                    {
+                        TriggerState = PrinterNotificationTriggerState.PrintProgress,
+                        ProviderName = "Console",
+                        IsEnabled = true,
+                        ProgressThresholds = new List<int> { 25, 105 }
+                    }
+                }
+            }));
+
+        // 2. Save multi-provider PrintProgress rules with unsorted/duplicate milestones
+        var saved = await _deviceAppService.UpdateNotificationSettingsAsync(dev.Id, new UpdateDeviceNotificationSettingsDto
+        {
+            ConcurrencyStamp = initial.ConcurrencyStamp,
+            Rules = new List<UpsertDeviceNotificationRuleDto>
+            {
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.PrintProgress,
+                    ProviderName = "Console",
+                    IsEnabled = true,
+                    ProgressThresholds = new List<int> { 90, 25, 75, 50, 25 },
+                    CustomTemplate = "[{DeviceName}] {FileName} -> {Progress}"
+                },
+                new()
+                {
+                    TriggerState = PrinterNotificationTriggerState.PrintProgress,
+                    ProviderName = "FixedBuzz",
+                    IsEnabled = true,
+                    ProgressThresholds = new List<int> { 80, 100 }
+                }
+            }
+        });
+
+        var consoleRule = saved.Rules.Single(r => r.ProviderName == "Console");
+        consoleRule.ProgressThresholds.ShouldBe(new[] { 25, 50, 75, 90 });
+
+        var buzzRule = saved.Rules.Single(r => r.ProviderName == "FixedBuzz");
+        buzzRule.ProgressThresholds.ShouldBe(new[] { 80, 100 });
+
+        // Test send uses configured milestone preview
+        await _deviceAppService.SendTestNotificationAsync(dev.Id, new SendTestDeviceNotificationDto
+        {
+            TriggerState = PrinterNotificationTriggerState.PrintProgress,
+            ProviderName = "Console",
+            CustomTemplate = "TEST {DeviceName} {Progress}",
+            ProgressThresholds = new List<int> { 35, 70 }
+        });
+
+        notifySink.Entries.TryDequeue(out var testEntry).ShouldBeTrue();
+        testEntry.Context.IsTest.ShouldBeTrue();
+        testEntry.Context.ProgressPercent.ShouldBe(35);
+        testEntry.Context.RenderedContent.ShouldBe("TEST Progress Milestone P1S 35%");
+        notifySink.Clear();
+
+        // 3. Connect session: ConcurrentFakePrinter starts mid-print at RUNNING 55% -> baseline suppresses 25% & 50%
+        await _runtimeAppService.ConnectAsync(dev.Id);
+        var sessionManager = GetRequiredService<IPrinterSessionManager>();
+        var fakePrinter = (ConcurrentFakePrinter)sessionManager.TryGetActiveClient(null, dev.Id).ShouldNotBeNull();
+        notifySink.Entries.ShouldBeEmpty();
+
+        // 55% -> 60% crosses no configured milestone
+        await fakePrinter.TriggerProgressUpdateAsync(60);
+        notifySink.Entries.ShouldBeEmpty();
+
+        // 60% -> 75% hits Console (75%), does not hit FixedBuzz (80%, 100%)
+        await fakePrinter.TriggerProgressUpdateAsync(75);
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var hit75).ShouldBeTrue();
+        hit75.ProviderName.ShouldBe("Console");
+        hit75.Context.TriggerState.ShouldBe(PrinterNotificationTriggerState.PrintProgress);
+        hit75.Context.ProgressPercent.ShouldBe(75);
+        hit75.Context.RenderedContent.ShouldBe("[Progress Milestone P1S] Benchy -> 75%");
+
+        // Duplicate 75% report or pause/resume at 75% does not re-trigger
+        await fakePrinter.TriggerProgressUpdateAsync(75);
+        await fakePrinter.TriggerProgressUpdateAsync(75, GcodeStateEnum.PAUSE, PrintStatusEnum.PAUSED_USER);
+        await fakePrinter.TriggerProgressUpdateAsync(75, GcodeStateEnum.RUNNING, PrintStatusEnum.PRINTING);
+        notifySink.Entries.ShouldBeEmpty();
+
+        // 75% -> 82% jumps over 80% -> FixedBuzz triggers once
+        await fakePrinter.TriggerProgressUpdateAsync(82);
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var hit80Jump).ShouldBeTrue();
+        hit80Jump.ProviderName.ShouldBe("FixedBuzz");
+        hit80Jump.Context.ProgressPercent.ShouldBe(82);
+
+        // 82% -> 90% -> Console triggers 90%
+        await fakePrinter.TriggerProgressUpdateAsync(90);
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var hit90).ShouldBeTrue();
+        hit90.ProviderName.ShouldBe("Console");
+        hit90.Context.RenderedContent.ShouldBe("[Progress Milestone P1S] Benchy -> 90%");
+
+        // 90% -> 100% on transition to FINISH -> FixedBuzz triggers 100% once
+        await fakePrinter.TriggerProgressUpdateAsync(100, GcodeStateEnum.FINISH, PrintStatusEnum.IDLE);
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var hit100).ShouldBeTrue();
+        hit100.ProviderName.ShouldBe("FixedBuzz");
+        hit100.Context.ProgressPercent.ShouldBe(100);
+
+        // Subsequent FINISH / PREPARE packet still carrying leftover 100% from previous job must NOT re-fire!
+        await fakePrinter.TriggerProgressUpdateAsync(100, GcodeStateEnum.FINISH, PrintStatusEnum.IDLE);
+        await fakePrinter.TriggerProgressUpdateAsync(100, GcodeStateEnum.PREPARE, PrintStatusEnum.HEATBED_PREHEATING);
+        await fakePrinter.TriggerProgressUpdateAsync(100, GcodeStateEnum.RUNNING, PrintStatusEnum.PRINTING);
+        notifySink.Entries.ShouldBeEmpty();
+
+        // 4. New print job resets to 0% and climbs to 25% -> 25% milestone fires cleanly for the new job
+        await fakePrinter.TriggerProgressUpdateAsync(0, GcodeStateEnum.PREPARE, PrintStatusEnum.HEATBED_PREHEATING, "gear.3mf", "Gear", "task-2");
+        await fakePrinter.TriggerProgressUpdateAsync(25, GcodeStateEnum.RUNNING, PrintStatusEnum.PRINTING, "gear.3mf", "Gear", "task-2");
+
+        notifySink.Entries.Count.ShouldBe(1);
+        notifySink.Entries.TryDequeue(out var newJob25).ShouldBeTrue();
+        newJob25.ProviderName.ShouldBe("Console");
+        newJob25.Context.RenderedContent.ShouldBe("[Progress Milestone P1S] Gear -> 25%");
     }
 }

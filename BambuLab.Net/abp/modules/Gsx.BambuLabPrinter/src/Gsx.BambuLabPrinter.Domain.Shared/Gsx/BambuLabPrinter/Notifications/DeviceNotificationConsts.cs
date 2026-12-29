@@ -9,4 +9,5 @@ public static class DeviceNotificationConsts
     public const int MaxCultureNameLength = 32;
     public const int MaxActiveScheduleCronLength = 256;
     public const int MaxTimeZoneIdLength = 64;
+    public const int MaxProgressThresholdsLength = 512;
 }

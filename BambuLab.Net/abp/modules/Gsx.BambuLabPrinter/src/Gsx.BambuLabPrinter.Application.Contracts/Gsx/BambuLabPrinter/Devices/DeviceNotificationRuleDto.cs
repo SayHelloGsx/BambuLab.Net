@@ -16,5 +16,6 @@ public class DeviceNotificationRuleDto
     public string? CultureName { get; set; }
     public string? ActiveScheduleCron { get; set; }
     public string? TimeZoneId { get; set; }
+    public List<int> ProgressThresholds { get; set; } = new();
     public Dictionary<string, string> Parameters { get; set; } = new();
 }

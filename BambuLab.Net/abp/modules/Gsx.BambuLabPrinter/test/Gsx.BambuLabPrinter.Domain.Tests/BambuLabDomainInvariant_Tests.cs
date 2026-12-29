@@ -221,4 +221,89 @@ public abstract class BambuLabDomainInvariant_Tests<TStartupModule> : BambuLabPr
             badTzEx.Code.ShouldBe(BambuLabPrinterErrorCodes.Devices.InvalidNotificationTimeZone);
         });
     }
+
+    [Fact]
+    public async Task DeviceNotificationRule_Should_Enforce_And_Normalize_PrintProgress_Thresholds()
+    {
+        PrintProgressThresholdHelper.TryParse("75, 25%, 50; 25 100", out var parsedList, out var normalizedCsv).ShouldBeTrue();
+        parsedList.ShouldBe(new[] { 25, 50, 75, 100 });
+        normalizedCsv.ShouldBe("25,50,75,100");
+
+        PrintProgressThresholdHelper.TryParse("0, 50", out _, out _).ShouldBeFalse();
+        PrintProgressThresholdHelper.TryParse("50, 101", out _, out _).ShouldBeFalse();
+        PrintProgressThresholdHelper.TryParse("abc", out _, out _).ShouldBeFalse();
+        PrintProgressThresholdHelper.TryParse("   ", out _, out _).ShouldBeFalse();
+
+        var deviceManager = GetRequiredService<DeviceManager>();
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var device = await deviceManager.CreateLanDeviceAsync(
+                BambuLabPrinterTestConsts.UserAId,
+                "01P00A391877124",
+                "Progress Test P1S",
+                "C12",
+                "P1S",
+                "192.168.1.61",
+                "enc-code");
+
+            device.SetNotificationRules(
+                new[]
+                {
+                    new DeviceNotificationRuleSpec(
+                        PrinterNotificationTriggerState.PrintProgress,
+                        "Console",
+                        true,
+                        null,
+                        null,
+                        ProgressThresholds: "80, 20, 50, 20"),
+                    new DeviceNotificationRuleSpec(
+                        PrinterNotificationTriggerState.Finish,
+                        "Console",
+                        true,
+                        null,
+                        null,
+                        ProgressThresholds: "50")
+                },
+                () => Guid.NewGuid());
+
+            var progressRule = device.NotificationRules.Single(r => r.TriggerState == PrinterNotificationTriggerState.PrintProgress);
+            progressRule.ProgressThresholds.ShouldBe("20,50,80");
+            progressRule.GetProgressThresholdPercentages().ShouldBe(new[] { 20, 50, 80 });
+
+            var finishRule = device.NotificationRules.Single(r => r.TriggerState == PrinterNotificationTriggerState.Finish);
+            finishRule.ProgressThresholds.ShouldBeNull();
+            finishRule.GetProgressThresholdPercentages().ShouldBeEmpty();
+
+            var emptyThresholdsEx = Should.Throw<BusinessException>(() =>
+                device.SetNotificationRules(
+                    new[]
+                    {
+                        new DeviceNotificationRuleSpec(
+                            PrinterNotificationTriggerState.PrintProgress,
+                            "Console",
+                            true,
+                            null,
+                            null,
+                            ProgressThresholds: null)
+                    },
+                    () => Guid.NewGuid()));
+            emptyThresholdsEx.Code.ShouldBe(BambuLabPrinterErrorCodes.Devices.InvalidNotificationProgressThresholds);
+
+            var outOfRangeEx = Should.Throw<BusinessException>(() =>
+                device.SetNotificationRules(
+                    new[]
+                    {
+                        new DeviceNotificationRuleSpec(
+                            PrinterNotificationTriggerState.PrintProgress,
+                            "Console",
+                            true,
+                            null,
+                            null,
+                            ProgressThresholds: "25,120")
+                    },
+                    () => Guid.NewGuid()));
+            outOfRangeEx.Code.ShouldBe(BambuLabPrinterErrorCodes.Devices.InvalidNotificationProgressThresholds);
+        });
+    }
 }

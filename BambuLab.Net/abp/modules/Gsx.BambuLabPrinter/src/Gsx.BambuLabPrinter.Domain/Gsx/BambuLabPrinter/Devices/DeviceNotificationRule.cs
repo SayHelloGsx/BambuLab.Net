@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Gsx.BambuLabPrinter.Notifications;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities;
@@ -16,6 +17,7 @@ public class DeviceNotificationRule : Entity<Guid>
     public virtual string? CultureName { get; protected set; }
     public virtual string? ActiveScheduleCron { get; protected set; }
     public virtual string? TimeZoneId { get; protected set; }
+    public virtual string? ProgressThresholds { get; protected set; }
 
     public virtual bool IsAllDay => string.IsNullOrWhiteSpace(ActiveScheduleCron);
 
@@ -33,7 +35,8 @@ public class DeviceNotificationRule : Entity<Guid>
         string? parametersJson,
         string? cultureName = null,
         string? activeScheduleCron = null,
-        string? timeZoneId = null)
+        string? timeZoneId = null,
+        string? progressThresholds = null)
         : base(id)
     {
         DeviceId = deviceId;
@@ -42,7 +45,7 @@ public class DeviceNotificationRule : Entity<Guid>
             providerName?.Trim(),
             nameof(providerName),
             DeviceNotificationConsts.MaxProviderNameLength);
-        Update(isEnabled, customTemplate, parametersJson, cultureName, activeScheduleCron, timeZoneId);
+        Update(isEnabled, customTemplate, parametersJson, cultureName, activeScheduleCron, timeZoneId, progressThresholds);
     }
 
     internal void Update(
@@ -51,7 +54,8 @@ public class DeviceNotificationRule : Entity<Guid>
         string? parametersJson,
         string? cultureName = null,
         string? activeScheduleCron = null,
-        string? timeZoneId = null)
+        string? timeZoneId = null,
+        string? progressThresholds = null)
     {
         IsEnabled = isEnabled;
         CustomTemplate = string.IsNullOrWhiteSpace(customTemplate)
@@ -64,7 +68,41 @@ public class DeviceNotificationRule : Entity<Guid>
             ? null
             : Check.Length(cultureName.Trim(), nameof(cultureName), DeviceNotificationConsts.MaxCultureNameLength);
         SetActiveSchedule(activeScheduleCron, timeZoneId);
+        SetProgressThresholds(progressThresholds);
     }
+
+    public virtual void SetProgressThresholds(string? progressThresholds)
+    {
+        if (TriggerState != PrinterNotificationTriggerState.PrintProgress)
+        {
+            ProgressThresholds = null;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(progressThresholds))
+        {
+            if (IsEnabled)
+            {
+                throw new BusinessException(BambuLabPrinterErrorCodes.Devices.InvalidNotificationProgressThresholds);
+            }
+
+            ProgressThresholds = null;
+            return;
+        }
+
+        if (!PrintProgressThresholdHelper.TryParse(progressThresholds, out _, out var normalizedCsv) ||
+            string.IsNullOrWhiteSpace(normalizedCsv))
+        {
+            throw new BusinessException(BambuLabPrinterErrorCodes.Devices.InvalidNotificationProgressThresholds);
+        }
+
+        ProgressThresholds = Check.Length(normalizedCsv, nameof(progressThresholds), DeviceNotificationConsts.MaxProgressThresholdsLength);
+    }
+
+    public virtual IReadOnlyList<int> GetProgressThresholdPercentages() =>
+        TriggerState == PrinterNotificationTriggerState.PrintProgress
+            ? PrintProgressThresholdHelper.ParseOrEmpty(ProgressThresholds)
+            : Array.Empty<int>();
 
     public virtual void SetActiveSchedule(string? activeScheduleCron, string? timeZoneId)
     {

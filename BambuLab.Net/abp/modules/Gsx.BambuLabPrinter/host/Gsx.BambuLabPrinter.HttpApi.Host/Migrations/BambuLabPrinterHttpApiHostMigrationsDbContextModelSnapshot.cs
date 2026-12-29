@@ -16,7 +16,7 @@ partial class BambuLabPrinterHttpApiHostMigrationsDbContextModelSnapshot : Model
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225061806_AddNotificationRuleScheduleCronAndTimeZoneSqlite";
+    public override string LastMigrationId => "20261229022250_AddNotificationRuleProgressThresholdsSqlite";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -253,6 +253,10 @@ partial class BambuLabPrinterHttpApiHostMigrationsDbContextModelSnapshot : Model
 
                 b.Property<string>("ParametersJson")
                     .HasMaxLength(4096)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ProgressThresholds")
+                    .HasMaxLength(512)
                     .HasColumnType("TEXT");
 
                 b.Property<string>("ProviderName")

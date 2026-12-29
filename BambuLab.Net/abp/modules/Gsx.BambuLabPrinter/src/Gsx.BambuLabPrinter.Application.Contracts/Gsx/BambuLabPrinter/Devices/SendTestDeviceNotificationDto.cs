@@ -17,5 +17,7 @@ public class SendTestDeviceNotificationDto
     [StringLength(DeviceNotificationConsts.MaxCustomTemplateLength)]
     public string? CustomTemplate { get; set; }
 
+    public List<int>? ProgressThresholds { get; set; }
+
     public Dictionary<string, string>? Parameters { get; set; }
 }

@@ -26,5 +26,6 @@ public static class BambuLabPrinterErrorCodes
         public const string UnknownNotificationProvider = $"{Prefix}:0007";
         public const string InvalidNotificationScheduleCron = $"{Prefix}:0008";
         public const string InvalidNotificationTimeZone = $"{Prefix}:0009";
+        public const string InvalidNotificationProgressThresholds = $"{Prefix}:0010";
     }
 }
