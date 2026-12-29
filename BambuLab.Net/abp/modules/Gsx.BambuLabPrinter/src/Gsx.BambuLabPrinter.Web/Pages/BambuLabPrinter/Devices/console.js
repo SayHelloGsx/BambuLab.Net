@@ -32,6 +32,28 @@
         return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
     }
 
+    function pad2(n) {
+        return String(n).padStart(2, '0');
+    }
+
+    function formatEstimatedFinish(remainingMinutes, lastReportAtUtc) {
+        if (remainingMinutes == null || remainingMinutes <= 0) return null;
+        const parsedBase = lastReportAtUtc ? Date.parse(lastReportAtUtc) : NaN;
+        const baseMs = Number.isNaN(parsedBase) ? Date.now() : parsedBase;
+        const finish = new Date(baseMs + remainingMinutes * 60000);
+        const now = new Date();
+        const timePart = `${pad2(finish.getHours())}:${pad2(finish.getMinutes())}`;
+        let label;
+        if (finish.getFullYear() !== now.getFullYear()) {
+            label = `${finish.getFullYear()}-${pad2(finish.getMonth() + 1)}-${pad2(finish.getDate())} ${timePart}`;
+        } else if (finish.getMonth() !== now.getMonth() || finish.getDate() !== now.getDate()) {
+            label = `${pad2(finish.getMonth() + 1)}-${pad2(finish.getDate())} ${timePart}`;
+        } else {
+            label = timePart;
+        }
+        return { label, title: finish.toLocaleString() };
+    }
+
     function formatNozzleSpec(diameter, nozzleType) {
         if (diameter == null || diameter <= 0 || !nozzleType || nozzleType === 'Unknown') {
             return '';
@@ -119,6 +141,17 @@
         document.getElementById('JobFileName').textContent = t.subtaskName || t.fileName || l('Console:NoActivePrintJob');
         document.getElementById('JobLayers').textContent = `${t.currentLayer} / ${t.totalLayers}`;
         document.getElementById('JobRemaining').textContent = t.remainingMinutes != null ? l('Console:MinutesUnit', t.remainingMinutes) : '--';
+        const etaEl = document.getElementById('JobEstimatedFinish');
+        if (etaEl) {
+            const isPrinting = t.isPrinterOnline && (t.gcodeState === 'RUNNING' || t.gcodeState === 'PREPARE');
+            const eta = isPrinting ? formatEstimatedFinish(t.remainingMinutes, t.lastReportAtUtc) : null;
+            etaEl.textContent = eta ? eta.label : '--';
+            if (eta) {
+                etaEl.setAttribute('title', eta.title);
+            } else {
+                etaEl.removeAttribute('title');
+            }
+        }
         document.getElementById('JobGcodeStateLabel').textContent = t.isPrinterOnline
             ? (t.gcodeState || 'IDLE')
             : (t.isMqttConnected ? l('Console:StateOfflineNoHeartbeat') : l('Console:BadgeDisconnected'));

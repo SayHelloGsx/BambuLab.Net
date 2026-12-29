@@ -30,6 +30,28 @@
             : l('Device:RemainingMinutes', mins);
     }
 
+    function pad2(n) {
+        return String(n).padStart(2, '0');
+    }
+
+    function formatEstimatedFinish(remainingMinutes, lastReportAtUtc) {
+        if (remainingMinutes == null || remainingMinutes <= 0) return null;
+        const parsedBase = lastReportAtUtc ? Date.parse(lastReportAtUtc) : NaN;
+        const baseMs = Number.isNaN(parsedBase) ? Date.now() : parsedBase;
+        const finish = new Date(baseMs + remainingMinutes * 60000);
+        const now = new Date();
+        const timePart = `${pad2(finish.getHours())}:${pad2(finish.getMinutes())}`;
+        let label;
+        if (finish.getFullYear() !== now.getFullYear()) {
+            label = `${finish.getFullYear()}-${pad2(finish.getMonth() + 1)}-${pad2(finish.getDate())} ${timePart}`;
+        } else if (finish.getMonth() !== now.getMonth() || finish.getDate() !== now.getDate()) {
+            label = `${pad2(finish.getMonth() + 1)}-${pad2(finish.getDate())} ${timePart}`;
+        } else {
+            label = timePart;
+        }
+        return { label, title: finish.toLocaleString() };
+    }
+
     const AUTO_REFRESH_INTERVAL_MS = 30000;
     const AUTO_REFRESH_SECONDS = Math.round(AUTO_REFRESH_INTERVAL_MS / 1000);
     const AUTO_REFRESH_STORAGE_KEY = 'bbl.devices.autoRefresh';
@@ -118,6 +140,7 @@
                 const isPrinting = isPrinterOnline && (d.currentGcodeState === 'RUNNING' || d.currentGcodeState === 'PREPARE');
                 const pct = d.currentProgressPercent ?? 0;
                 const remainingText = isPrinting ? formatRemainingMinutes(d.remainingMinutes) : null;
+                const eta = isPrinting ? formatEstimatedFinish(d.remainingMinutes, d.lastReportAtUtc) : null;
 
                 let sessionBadge;
                 if (isPrinterOnline) {
@@ -195,6 +218,10 @@
                             <div class="bbl-progress-track">
                                 <div class="bbl-progress-fill" style="width: ${Math.min(100, Math.max(0, pct))}%;"></div>
                             </div>
+                            ${eta ? `<div class="d-flex justify-content-between align-items-center small text-muted mt-1">
+                                <span>${escapeHtml(l('Device:MetricEstimatedFinish'))}</span>
+                                <span class="bbl-tabular" title="${escapeHtml(eta.title)}">${escapeHtml(eta.label)}</span>
+                            </div>` : ''}
                         </div>
                     </div>
                     <div class="d-flex justify-content-between align-items-center pt-2 border-top">
